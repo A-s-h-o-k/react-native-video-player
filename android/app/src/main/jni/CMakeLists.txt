@@ -15,7 +15,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
 target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE
     -Wall
     -Wextra
-    -Wunused-parameter
+    -Wno-unused-parameter
     -Wunused-variable
     -Wunused-function
     -ffunction-sections

@@ -8,7 +8,6 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.view.KeyEvent
 import androidx.media3.exoplayer.ExoPlayer
-import com.player.core.PlayerSnapshot
 
 /**
  * Native Android MediaSession manager integrating OS transport controls,
@@ -117,11 +116,6 @@ class MediaSessionManager(
             .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs)
             .build()
         session.setMetadata(metadata)
-    }
-
-    fun updateFromSnapshot(snapshot: PlayerSnapshot) {
-        val isPlaying = snapshot.state == com.player.core.PlaybackState.Playing
-        updatePlaybackState(isPlaying, (snapshot.currentTime * 1000.0).toLong(), snapshot.playbackRate)
     }
 
     fun release() {
