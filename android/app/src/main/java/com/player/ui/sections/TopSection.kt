@@ -8,6 +8,7 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.player.R
 import com.player.ui.common.CommonButton
 import com.player.ui.common.CommonButtonSize
 import com.player.ui.common.CommonButtonStyle
@@ -73,7 +74,7 @@ class TopSection @JvmOverloads constructor(
         settingsButton = CommonButton(context).apply {
             buttonSize = CommonButtonSize.SMALL
             buttonStyle = CommonButtonStyle.TRANSLUCENT_CIRCLE
-            setImageResource(android.R.drawable.ic_menu_preferences)
+            setImageResource(R.drawable.ic_settings)
             configureAccessibility("Settings", "Adjusts playback speed and video quality")
             onTap = {
                 listener?.onSettingsClicked()
@@ -104,6 +105,10 @@ class TopSection @JvmOverloads constructor(
 
     fun setCaptionsActive(active: Boolean) {
         captionsButton.alpha = if (active) 1.0f else 0.5f
+    }
+
+    fun setShowSettingsButton(show: Boolean) {
+        settingsButton.visibility = if (show) VISIBLE else GONE
     }
 
     private fun dpToPx(dp: Int): Int {

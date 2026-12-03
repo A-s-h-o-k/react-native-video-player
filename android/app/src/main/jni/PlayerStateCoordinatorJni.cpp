@@ -367,6 +367,17 @@ Java_com_player_core_PlayerStateCoordinator_nativeRequestStepSeek(
 }
 
 JNIEXPORT void JNICALL
+Java_com_player_core_PlayerStateCoordinator_nativeRequestPlaybackRate(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jlong handle,
+        jfloat rate) {
+    if (handle == 0) return;
+    auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
+    context->coordinator->requestPlaybackRate(rate);
+}
+
+JNIEXPORT void JNICALL
 Java_com_player_core_PlayerStateCoordinator_nativeStartScrubbing(
         JNIEnv * /* env */,
         jobject /* this */,

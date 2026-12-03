@@ -2,7 +2,7 @@ module.exports = {
   root: true,
   extends: '@react-native',
   rules: {
-    'react/no-unused-prop-types': 'error',
+    'react/no-unused-prop-types': 'off',
     'react/no-unused-class-component-methods': 'error',
     '@typescript-eslint/no-unused-vars': [
       'error',

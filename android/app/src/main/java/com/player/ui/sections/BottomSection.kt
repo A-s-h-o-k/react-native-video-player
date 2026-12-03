@@ -13,6 +13,7 @@ import android.widget.TextView
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import com.player.ui.base.NativeThemeSystem
 import com.player.ui.common.CommonButton
 import com.player.ui.common.CommonButtonSize
 import com.player.ui.common.CommonButtonStyle
@@ -54,11 +55,14 @@ class BottomSection @JvmOverloads constructor(
 
         // 1. Current Elapsed Time Label
         currentTimeLabel = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(NativeThemeSystem.textColor)
             textSize = 12f
             typeface = Typeface.MONOSPACE
+            paint.fontFeatureSettings = "tnum"
             text = "00:00"
             gravity = Gravity.CENTER
+            maxLines = 1
+            isSingleLine = true
         }
 
         // 2. High-Precision 60fps Scrubber SeekBar
@@ -79,7 +83,18 @@ class BottomSection @JvmOverloads constructor(
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser) {
                         val seconds = progress.toDouble() / 1000.0
-                        currentTimeLabel.text = formatTime(seconds)
+                        val formattedCurrent = formatTime(seconds)
+                        val curLenChanged = currentTimeLabel.text.length != formattedCurrent.length
+                        currentTimeLabel.text = formattedCurrent
+                        if (curLenChanged && width > 0 && height > 0) {
+                            post {
+                                measure(
+                                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                                )
+                                layout(left, top, right, bottom)
+                            }
+                        }
                         listener?.onScrubbing(seconds)
                     }
                 }
@@ -105,11 +120,14 @@ class BottomSection @JvmOverloads constructor(
 
         // 3. Duration Label
         durationLabel = TextView(context).apply {
-            setTextColor(Color.argb(180, 255, 255, 255))
+            setTextColor(NativeThemeSystem.secondaryTextColor)
             textSize = 12f
             typeface = Typeface.MONOSPACE
+            paint.fontFeatureSettings = "tnum"
             text = "00:00"
             gravity = Gravity.CENTER
+            maxLines = 1
+            isSingleLine = true
         }
 
         // 4. Fullscreen Button (Small CommonButton)
@@ -140,6 +158,7 @@ class BottomSection @JvmOverloads constructor(
     }
 
     fun updateTime(currentTimeSeconds: Double, durationSeconds: Double) {
+        var needsRemeasure = false
         if (!isScrubbing) {
             if (durationSeconds > 0.0) {
                 seekBar.max = (durationSeconds * 1000.0).toInt()
@@ -148,9 +167,27 @@ class BottomSection @JvmOverloads constructor(
                 seekBar.max = 1000
                 seekBar.progress = 0
             }
-            currentTimeLabel.text = formatTime(currentTimeSeconds)
+            val formattedCurrent = formatTime(currentTimeSeconds)
+            if (currentTimeLabel.text.length != formattedCurrent.length) {
+                needsRemeasure = true
+            }
+            currentTimeLabel.text = formattedCurrent
         }
-        durationLabel.text = formatTime(durationSeconds)
+        val formattedDuration = formatTime(durationSeconds)
+        if (durationLabel.text.length != formattedDuration.length) {
+            needsRemeasure = true
+        }
+        durationLabel.text = formattedDuration
+
+        if (needsRemeasure && width > 0 && height > 0) {
+            post {
+                measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                )
+                layout(left, top, right, bottom)
+            }
+        }
     }
 
     fun updateBuffer(bufferedTimeSeconds: Double, percentage: Double = 0.0) {
@@ -178,15 +215,18 @@ class BottomSection @JvmOverloads constructor(
     }
 
     fun setAccentColor(color: Int) {
+        NativeThemeSystem.accentColor = color
         seekBar.thumbTintList = ColorStateList.valueOf(color)
         seekBar.progressTintList = ColorStateList.valueOf(color)
     }
 
     fun setTrackColor(color: Int) {
+        NativeThemeSystem.trackColor = color
         seekBar.progressBackgroundTintList = ColorStateList.valueOf(color)
     }
 
     fun setBufferColor(color: Int) {
+        NativeThemeSystem.bufferColor = color
         seekBar.secondaryProgressTintList = ColorStateList.valueOf(color)
     }
 

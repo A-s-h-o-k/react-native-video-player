@@ -37,6 +37,7 @@
 
     __weak TopSection *weakSelf = self;
     self.backButton.onTap = ^(CommonButton * _Nonnull button) {
+        (void)button;
         TopSection *strongSelf = weakSelf;
         if (strongSelf && [strongSelf.delegate respondsToSelector:@selector(topSectionDidTapBack:)]) {
             [strongSelf.delegate topSectionDidTapBack:strongSelf];
@@ -70,6 +71,7 @@
     [self.captionsButton setSystemIcon:@"captions.bubble" pointSize:15 weight:UIImageSymbolWeightMedium];
     [self.captionsButton configureAccessibilityWithLabel:@"Audio and subtitles" hint:@"Selects audio tracks and subtitles"];
     self.captionsButton.onTap = ^(CommonButton * _Nonnull button) {
+        (void)button;
         TopSection *strongSelf = weakSelf;
         if (strongSelf && [strongSelf.delegate respondsToSelector:@selector(topSectionDidTapCaptions:)]) {
             [strongSelf.delegate topSectionDidTapCaptions:strongSelf];
@@ -81,6 +83,7 @@
     [self.settingsButton setSystemIcon:@"gearshape" pointSize:15 weight:UIImageSymbolWeightMedium];
     [self.settingsButton configureAccessibilityWithLabel:@"Settings" hint:@"Adjusts playback speed and video quality"];
     self.settingsButton.onTap = ^(CommonButton * _Nonnull button) {
+        (void)button;
         TopSection *strongSelf = weakSelf;
         if (strongSelf && [strongSelf.delegate respondsToSelector:@selector(topSectionDidTapSettings:)]) {
             [strongSelf.delegate topSectionDidTapSettings:strongSelf];
@@ -106,6 +109,10 @@
 
 - (void)setCaptionsActive:(BOOL)active {
     self.captionsButton.alpha = active ? 1.0 : 0.5;
+}
+
+- (void)setShowSettingsButton:(BOOL)show {
+    self.settingsButton.hidden = !show;
 }
 
 @end

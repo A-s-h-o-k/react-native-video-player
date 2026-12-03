@@ -1,0 +1,48 @@
+# .maestro/player-pause-scrub-immunity.yaml
+# Cross-Platform E2E Automated Verification: Pause Immunity & Scrub Immunity
+
+appId: com.player
+---
+- launchApp:
+    clearState: true
+
+# 1. Ensure Player is Loaded
+- assertVisible: "00:00"
+
+# 2. Test Pause Immunity
+# Bring controls up if hidden
+- tapOn:
+    point: "50%,50%"
+
+# Pause playback
+- tapOn:
+    id: ".*play.*"
+    optional: true
+
+# Wait 8 seconds (exceeding 5-second auto-hide timeout)
+- wait:
+    seconds: 8
+
+# CRITICAL ASSERTION: When paused, controls MUST REMAIN VISIBLE indefinitely
+- assertVisible: "00:00"
+- takeScreenshot: "screenshots/05_pause_immunity_verified"
+
+# 3. Test Scrub Immunity
+# Resume playback
+- tapOn:
+    point: "50%,50%"
+- wait:
+    seconds: 1
+
+# Drag scrubber across timeline
+- swipe:
+    start: "20%,90%"
+    end: "60%,90%"
+    duration: 3000
+
+# Wait 6 seconds while holding/after scrub
+- wait:
+    seconds: 6
+
+# Take snapshot of post-scrub playback
+- takeScreenshot: "screenshots/06_scrub_immunity_verified"

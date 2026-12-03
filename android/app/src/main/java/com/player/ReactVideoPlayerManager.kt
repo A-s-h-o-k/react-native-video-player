@@ -52,9 +52,11 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
         const val REACT_CLASS = "VideoPlayer"
     }
 
-    @ReactProp(name = "seekTo")
+    @ReactProp(name = "seekTo", defaultInt = -1)
     override fun setSeekTo(view: ReactVideoPlayer, to: Int) {
-        view.seekTo(to)
+        if (to >= 0) {
+            view.seekTo(to)
+        }
     }
     @ReactProp(name = "play")
     override fun setPlay(view: ReactVideoPlayer, value: Boolean) {
@@ -130,6 +132,11 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
         view.setShowPlayPauseButton(value)
     }
 
+    @ReactProp(name = "showSettingsButton", defaultBoolean = true)
+    override fun setShowSettingsButton(view: ReactVideoPlayer, value: Boolean) {
+        view.setShowSettingsButton(value)
+    }
+
     @ReactProp(name = "autoHideTimeout", defaultInt = 5000)
     override fun setAutoHideTimeout(view: ReactVideoPlayer, value: Int) {
         view.setAutoHideTimeout(value)
@@ -138,6 +145,31 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
     @ReactProp(name = "controls", defaultBoolean = true)
     override fun setControls(view: ReactVideoPlayer, value: Boolean) {
         view.setControlsVisible(value)
+    }
+
+    @ReactProp(name = "enableCustomLayout", defaultBoolean = false)
+    override fun setEnableCustomLayout(view: ReactVideoPlayer, value: Boolean) {
+        view.setEnableCustomLayout(value)
+    }
+
+    @ReactProp(name = "muted", defaultBoolean = false)
+    override fun setMuted(view: ReactVideoPlayer, value: Boolean) {
+        view.setMuted(value)
+    }
+
+    @ReactProp(name = "volume", defaultDouble = 1.0)
+    override fun setVolume(view: ReactVideoPlayer, value: Double) {
+        view.setVolume(value.toFloat())
+    }
+
+    @ReactProp(name = "loop", defaultBoolean = false)
+    override fun setLoop(view: ReactVideoPlayer, value: Boolean) {
+        view.setLoop(value)
+    }
+
+    @ReactProp(name = "poster")
+    override fun setPoster(view: ReactVideoPlayer, value: String?) {
+        view.setPoster(value)
     }
 
     override fun getExportedCustomBubblingEventTypeConstants(): Map<String, Any> =
@@ -183,6 +215,34 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
                                 mapOf(
                                     "bubbled" to "onLoad",
                                     "captured" to "onLoadCapture"
+                                )),
+            "onBuffer" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onBuffer",
+                                    "captured" to "onBufferCapture"
+                                )),
+            "onEnd" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onEnd",
+                                    "captured" to "onEndCapture"
+                                )),
+            "onUnsupportedVideo" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onUnsupportedVideo",
+                                    "captured" to "onUnsupportedVideoCapture"
+                                )),
+            "onPlaybackRateChange" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onPlaybackRateChange",
+                                    "captured" to "onPlaybackRateChangeCapture"
                                 )))
 
     override fun getExportedCustomDirectEventTypeConstants(): Map<String, Any> {
@@ -191,7 +251,11 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
             "onVideoError" to mapOf("registrationName" to "onVideoError"),
             "onError" to mapOf("registrationName" to "onError"),
             "onProgress" to mapOf("registrationName" to "onProgress"),
-            "onLoad" to mapOf("registrationName" to "onLoad")
+            "onLoad" to mapOf("registrationName" to "onLoad"),
+            "onBuffer" to mapOf("registrationName" to "onBuffer"),
+            "onEnd" to mapOf("registrationName" to "onEnd"),
+            "onUnsupportedVideo" to mapOf("registrationName" to "onUnsupportedVideo"),
+            "onPlaybackRateChange" to mapOf("registrationName" to "onPlaybackRateChange")
         )
         custom.putAll(base)
         return custom

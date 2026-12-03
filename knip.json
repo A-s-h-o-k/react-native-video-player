@@ -13,8 +13,6 @@
     "duplicates": "off"
   },
   "ignoreDependencies": [
-    "@react-native/new-app-screen",
-    "react-native-safe-area-context",
     "@babel/preset-env",
     "@babel/runtime"
   ]

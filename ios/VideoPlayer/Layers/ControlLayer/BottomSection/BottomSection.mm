@@ -7,6 +7,7 @@
 
 #import "BottomSection.h"
 #import <Foundation/Foundation.h>
+#import "../../../Base/NativeThemeSystem.h"
 
 @interface BottomSection () {
     NSTimeInterval _duration;
@@ -42,7 +43,7 @@
     self.currentTimeLabel = [[UILabel alloc] init];
     self.currentTimeLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.currentTimeLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
-    self.currentTimeLabel.textColor = UIColor.whiteColor;
+    self.currentTimeLabel.textColor = [NativeThemeSystem sharedTheme].textColor;
     self.currentTimeLabel.text = @"00:00";
     self.currentTimeLabel.textAlignment = NSTextAlignmentCenter;
     [self.currentTimeLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -95,7 +96,7 @@
     self.durationLabel = [[UILabel alloc] init];
     self.durationLabel.translatesAutoresizingMaskIntoConstraints = NO;
     self.durationLabel.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium];
-    self.durationLabel.textColor = [UIColor colorWithWhite:1.0 alpha:0.7];
+    self.durationLabel.textColor = [NativeThemeSystem sharedTheme].secondaryTextColor;
     self.durationLabel.text = @"00:00";
     self.durationLabel.textAlignment = NSTextAlignmentCenter;
     [self.durationLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
@@ -186,6 +187,7 @@
 
 - (void)setAccentColor:(UIColor *)color {
     if (color) {
+        [NativeThemeSystem sharedTheme].accentColor = color;
         self.timeTrack.minimumTrackTintColor = color;
         self.timeTrack.thumbTintColor = color;
     }
@@ -193,12 +195,14 @@
 
 - (void)setTrackColor:(UIColor *)color {
     if (color) {
+        [NativeThemeSystem sharedTheme].trackColor = color;
         self.bufferProgressView.trackTintColor = color;
     }
 }
 
 - (void)setBufferColor:(UIColor *)color {
     if (color) {
+        [NativeThemeSystem sharedTheme].bufferColor = color;
         self.bufferProgressView.progressTintColor = color;
     }
 }

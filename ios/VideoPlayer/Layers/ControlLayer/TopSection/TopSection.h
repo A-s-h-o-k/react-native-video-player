@@ -32,6 +32,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setTitle:(nullable NSString *)title;
 - (void)setCaptionsVisible:(BOOL)visible;
 - (void)setCaptionsActive:(BOOL)active;
+- (void)setShowSettingsButton:(BOOL)show;
 
 @end
 

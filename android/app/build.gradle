@@ -114,7 +114,8 @@ android {
             // TODO: Configure a proper release keystore before production builds.
             // signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            shrinkResources enableProguardInReleaseBuilds
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
     lint {
@@ -124,6 +125,11 @@ android {
     }
     kotlinOptions {
         freeCompilerArgs += ["-opt-in=kotlin.RequiresOptIn"]
+    }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+        }
     }
 }
 
@@ -142,8 +148,6 @@ dependencies {
     implementation "androidx.media3:media3-ui:$mediaVersion"
     implementation "androidx.media3:media3-exoplayer-dash:$mediaVersion"
     implementation "androidx.media3:media3-exoplayer-hls:$mediaVersion"
-    implementation "com.squareup.okhttp3:okhttp:4.12.0"
-    implementation "androidx.media3:media3-datasource-okhttp:$mediaVersion"
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")
@@ -151,4 +155,8 @@ dependencies {
         implementation jscFlavor
     }
 
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+    testImplementation "androidx.test:core:1.6.1"
+    testImplementation "androidx.test.ext:junit:1.2.1"
 }

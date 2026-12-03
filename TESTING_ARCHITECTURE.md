@@ -29,7 +29,7 @@ graph TD
     end
 
     subgraph Tier_2 ["Tier 2: Platform Native Engine Adapters"]
-        Engine_Tests["Robolectric / MockK (Android) & XCTest (iOS)\n• AVPlayerAdapter KVO & Playhead Buffers\n• ExoPlayer DefaultLoadControl 30s Buffer Limits\n• TokenRefreshAuthenticator 401 Interception"]
+        Engine_Tests["Robolectric / MockK (Android) & XCTest (iOS)\n• AVPlayerAdapter KVO & Playhead Buffers\n• ExoPlayer DefaultLoadControl 30s Buffer Limits\n• DrmConfig & NetworkAuthManager HTTPS Guards"]
     end
 
     subgraph Tier_1 ["Tier 1: Headless C++ Core (Fast & Local)"]
@@ -65,12 +65,13 @@ graph TD
 ### Tier 2: Native Platform Engine Adapters
 * **Target Files**:
   - iOS: [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm), [NetworkAuthManager.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.mm).
-  - Android: [BasePlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/BasePlayer.kt), [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [TokenRefreshAuthenticator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/TokenRefreshAuthenticator.kt).
+  - Android: [BasePlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/BasePlayer.kt), [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt).
 * **Isolation Strategy**:
   - Android: JUnit 5 + Robolectric + MockK. Mock `ExoPlayer` and `DefaultHttpDataSource`.
   - iOS: XCTest + OCMock / Swift Mocks. Mock `AVPlayer` and `AVPlayerItem`.
 * **Key Unit Scenarios**:
-  1. **Token Refresh Interception**: Inject a mock `401 Unauthorized` HTTP response during segment retrieval. Verify `TokenRefreshAuthenticator` synchronously halts requests, calls the token refresh endpoint, injects the new bearer token into headers, and retries the segment without dropping playback.
+  1. **DRM & Network Configuration Guards**: Parse `licenseServerUrl` (and legacy `licenseUrl` fallback), verify HTTPS license URL enforcement without crashing, and ensure DRM configuration resets cleanly when switching back to clear streams (`DrmConfigAndAuthTest.kt`).
+  *(Note: Automated 401 token refresh interception tests are `[PLANNED]` for v2.0 alongside the interceptor implementation.)*
   2. **Forward Buffer Limiting**: Feed continuous chunk downloads into the adapter; verify that once buffered time reaches **30.0 seconds** ahead of playhead, downloading throttles to preserve memory.
   3. **Low-Latency Live Drift**: In live streams, verify `configuredTimeOffsetFromLive = 2.0s` maintains playback within 2.0s of the live edge without buffer underruns.
 
@@ -164,7 +165,7 @@ Every enterprise-grade video player deployment should measure itself against the
 | **Load & Switching** | • Scripted 500-cycle rapid stream switcher (`videoUrl` mutation).<br>• Automated dropped-frame counters. | • Perceived visual animation smoothness during rapid feed scrolling. |
 | **Memory & Leaks** | • 100-cycle mount/unmount automation recording PSS memory.<br>• LeakCanary automated assertions in instrumented builds. | • Verifying app behavior after triggering real OS low-memory warnings (`didReceiveMemoryWarning` / `onTrimMemory`). |
 | **Soak Testing** | • 4–12 hour continuous playback runner logging CPU, memory, and stalls every 60s. | • Checking physical device thermal buildup (phone heating up in hand) and battery burn rate. |
-| **DRM & Crypto** | • Widevine L3 / ClearKey software decryption in emulators.<br>• Mock 401 token refresh loops. | • **Widevine L1 (Hardware TEE) & Apple FairPlay**: Must be tested on real hardware connected to production KMS (Key Management Systems). |
+| **DRM & Crypto** | • Widevine L3 metadata / `DrmConfig` & `NetworkAuthManager` HTTPS validation in unit tests. | • **Widevine L1 (Hardware TEE) & Apple FairPlay**: Must be tested on real hardware connected to production KMS (Key Management Systems). |
 | **Hardware Audio** | • ADB audio focus loss emulation (`AUDIOFOCUS_GAIN`/`LOSS`). | • **Physical headphone pull**: Unplugging 3.5mm jack or placing AirPods in charging case to ensure zero audio leak. |
 | **TV & Remote Focus** | • Keyevent traversal scripts (`adb shell input keyevent 19/20/21/22/23`). | • 10-foot viewing ergonomics (focus highlight contrast and label readability from a couch). |
 | **Picture-in-Picture** | • Automated intent dispatch to enter PiP mode. | • Fluid gesture corner-tucking, pinch-to-resize, and full-screen restoration animations. |

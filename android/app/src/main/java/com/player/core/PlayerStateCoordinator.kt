@@ -98,6 +98,10 @@ class PlayerStateCoordinator(
         if (nativeHandle != 0L) nativeRequestStepSeek(nativeHandle, deltaSeconds)
     }
 
+    fun requestPlaybackRate(rate: Float) {
+        if (nativeHandle != 0L) nativeRequestPlaybackRate(nativeHandle, rate)
+    }
+
     // 3-Phase Scrubbing Lifecycle
     fun startScrubbing() {
         if (nativeHandle != 0L) nativeStartScrubbing(nativeHandle)
@@ -176,6 +180,7 @@ class PlayerStateCoordinator(
     private external fun nativeRequestTogglePlayPause(handle: Long)
     private external fun nativeRequestSeek(handle: Long, seconds: Double)
     private external fun nativeRequestStepSeek(handle: Long, deltaSeconds: Double)
+    private external fun nativeRequestPlaybackRate(handle: Long, rate: Float)
     private external fun nativeStartScrubbing(handle: Long)
     private external fun nativeScrubTo(handle: Long, seconds: Double)
     private external fun nativeEndScrubbing(handle: Long, seconds: Double)

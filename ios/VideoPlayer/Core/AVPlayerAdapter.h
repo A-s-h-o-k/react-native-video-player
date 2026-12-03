@@ -21,7 +21,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, strong, readonly, nullable) AVPlayer *player;
 @property (nonatomic, strong, readonly) NetworkAuthManager *networkAuthManager;
+@property (nonatomic, assign) BOOL loop;
 @property (nonatomic, copy, nullable) void (^onItemReadyToPlay)(AVPlayerItem *item);
+@property (nonatomic, copy, nullable) void (^onVideoTrackSupportDetermined)(BOOL hasVideo, BOOL isVideoSupported);
 
 #ifdef __cplusplus
 - (instancetype)initWithCoordinator:(PlayerCore::PlayerStateCoordinator *)coordinator;

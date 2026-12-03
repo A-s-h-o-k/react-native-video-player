@@ -24,6 +24,15 @@
 		25B000082EFF400000A1B2C3 /* SubtitleManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25B000072EFF400000A1B2C3 /* SubtitleManager.mm */; };
 		25B0000C2EFF400000A1B2C3 /* ThumbnailProvider.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25B0000B2EFF400000A1B2C3 /* ThumbnailProvider.mm */; };
 		25C000022EFF500000A1B2C3 /* MediaSessionManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25C000012EFF500000A1B2C3 /* MediaSessionManager.mm */; };
+		25D000022EFF600000A1B2C3 /* MenuOverlayView.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25D000012EFF600000A1B2C3 /* MenuOverlayView.mm */; };
+		25E000102EFF700000A1B2C3 /* NativeThemeSystem.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25E0000B2EFF700000A1B2C3 /* NativeThemeSystem.mm */; };
+		25E000112EFF700000A1B2C3 /* NativeBaseControl.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25E0000D2EFF700000A1B2C3 /* NativeBaseControl.mm */; };
+		25F000102EFF800000A1B2C3 /* NativeButton.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F0000B2EFF800000A1B2C3 /* NativeButton.mm */; };
+		25F000122EFF800000A1B2C3 /* NativeScrubber.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F0000D2EFF800000A1B2C3 /* NativeScrubber.mm */; };
+		25F000132EFF800000A1B2C3 /* NativeTimeLabel.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F0000F2EFF800000A1B2C3 /* NativeTimeLabel.mm */; };
+		25F000162EFF800000A1B2C3 /* NativeContainers.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F000152EFF800000A1B2C3 /* NativeContainers.mm */; };
+		25F000192EFF800000A1B2C3 /* NativeLayoutInflater.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F000182EFF800000A1B2C3 /* NativeLayoutInflater.mm */; };
+		25F000232EFF900000A1B2C3 /* GeneratedPlayerLayout.mm in Sources */ = {isa = PBXBuildFile; fileRef = 25F000222EFF900000A1B2C3 /* GeneratedPlayerLayout.mm */; };
 		6A4A24E34DE2DB930945705E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
 		81AB9BB82411601600AC10FF /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */; };
@@ -63,10 +72,27 @@
 		25B0000B2EFF400000A1B2C3 /* ThumbnailProvider.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = ThumbnailProvider.mm; path = ThumbnailProvider.mm; sourceTree = "<group>"; };
 		25C000002EFF500000A1B2C3 /* MediaSessionManager.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MediaSessionManager.h; path = MediaSessionManager.h; sourceTree = "<group>"; };
 		25C000012EFF500000A1B2C3 /* MediaSessionManager.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = MediaSessionManager.mm; path = MediaSessionManager.mm; sourceTree = "<group>"; };
+		25D000002EFF600000A1B2C3 /* MenuOverlayView.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = MenuOverlayView.h; path = MenuOverlayView.h; sourceTree = "<group>"; };
+		25D000012EFF600000A1B2C3 /* MenuOverlayView.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = MenuOverlayView.mm; path = MenuOverlayView.mm; sourceTree = "<group>"; };
+		25E0000A2EFF700000A1B2C3 /* NativeThemeSystem.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeThemeSystem.h; path = NativeThemeSystem.h; sourceTree = "<group>"; };
+		25E0000B2EFF700000A1B2C3 /* NativeThemeSystem.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeThemeSystem.mm; path = NativeThemeSystem.mm; sourceTree = "<group>"; };
+		25E0000C2EFF700000A1B2C3 /* NativeBaseControl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeBaseControl.h; path = NativeBaseControl.h; sourceTree = "<group>"; };
+		25E0000D2EFF700000A1B2C3 /* NativeBaseControl.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeBaseControl.mm; path = NativeBaseControl.mm; sourceTree = "<group>"; };
+		25F0000A2EFF800000A1B2C3 /* NativeButton.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeButton.h; path = NativeButton.h; sourceTree = "<group>"; };
+		25F0000B2EFF800000A1B2C3 /* NativeButton.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeButton.mm; path = NativeButton.mm; sourceTree = "<group>"; };
+		25F0000C2EFF800000A1B2C3 /* NativeScrubber.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeScrubber.h; path = NativeScrubber.h; sourceTree = "<group>"; };
+		25F0000D2EFF800000A1B2C3 /* NativeScrubber.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeScrubber.mm; path = NativeScrubber.mm; sourceTree = "<group>"; };
+		25F0000E2EFF800000A1B2C3 /* NativeTimeLabel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeTimeLabel.h; path = NativeTimeLabel.h; sourceTree = "<group>"; };
+		25F0000F2EFF800000A1B2C3 /* NativeTimeLabel.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeTimeLabel.mm; path = NativeTimeLabel.mm; sourceTree = "<group>"; };
+		25F000142EFF800000A1B2C3 /* NativeContainers.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeContainers.h; path = NativeContainers.h; sourceTree = "<group>"; };
+		25F000152EFF800000A1B2C3 /* NativeContainers.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeContainers.mm; path = NativeContainers.mm; sourceTree = "<group>"; };
+		25F000172EFF800000A1B2C3 /* NativeLayoutInflater.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = NativeLayoutInflater.h; path = NativeLayoutInflater.h; sourceTree = "<group>"; };
+		25F000182EFF800000A1B2C3 /* NativeLayoutInflater.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = NativeLayoutInflater.mm; path = NativeLayoutInflater.mm; sourceTree = "<group>"; };
+		25F000212EFF900000A1B2C3 /* GeneratedPlayerLayout.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = GeneratedPlayerLayout.h; path = GeneratedPlayerLayout.h; sourceTree = "<group>"; };
+		25F000222EFF900000A1B2C3 /* GeneratedPlayerLayout.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; name = GeneratedPlayerLayout.mm; path = GeneratedPlayerLayout.mm; sourceTree = "<group>"; };
 		761780EC2CA45674006654EE /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = Player/AppDelegate.swift; sourceTree = "<group>"; };
 		81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = LaunchScreen.storyboard; path = Player/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		87D197E4775130520D13CC75 /* libPods-Player.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Player.a"; sourceTree = BUILT_PRODUCTS_DIR; };
-		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F64AFB97BFF1040E1C262F44 /* Pods-Player.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Player.debug.xcconfig"; path = "Target Support Files/Pods-Player/Pods-Player.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -139,6 +165,7 @@
 			children = (
 				255776A62F12768200D9DD18 /* CommonButton.h */,
 				255776A72F12769600D9DD18 /* CommonButton.m */,
+				25D000032EFF600000A1B2C3 /* Menu */,
 			);
 			path = Common;
 			sourceTree = "<group>";
@@ -171,6 +198,9 @@
 				25B000052EFF400000A1B2C3 /* Subtitles */,
 				25B000092EFF400000A1B2C3 /* Thumbnail */,
 				25C000032EFF500000A1B2C3 /* MediaSession */,
+				25E000052EFF700000A1B2C3 /* Base */,
+				25F000012EFF800000A1B2C3 /* Controls */,
+				25F000202EFF900000A1B2C3 /* Generated */,
 				255776A52F12764A00D9DD18 /* Common */,
 				25483ECB2EFD413900104BC5 /* Layers */,
 				2584BB2E2EF1D05A00C473C8 /* RCTVideoPlayer.mm */,
@@ -225,12 +255,57 @@
 			path = MediaSession;
 			sourceTree = "<group>";
 		};
+		25D000032EFF600000A1B2C3 /* Menu */ = {
+			isa = PBXGroup;
+			children = (
+				25D000002EFF600000A1B2C3 /* MenuOverlayView.h */,
+				25D000012EFF600000A1B2C3 /* MenuOverlayView.mm */,
+			);
+			path = Menu;
+			sourceTree = "<group>";
+		};
+		25E000052EFF700000A1B2C3 /* Base */ = {
+			isa = PBXGroup;
+			children = (
+				25E0000A2EFF700000A1B2C3 /* NativeThemeSystem.h */,
+				25E0000B2EFF700000A1B2C3 /* NativeThemeSystem.mm */,
+				25E0000C2EFF700000A1B2C3 /* NativeBaseControl.h */,
+				25E0000D2EFF700000A1B2C3 /* NativeBaseControl.mm */,
+			);
+			path = Base;
+			sourceTree = "<group>";
+		};
+		25F000012EFF800000A1B2C3 /* Controls */ = {
+			isa = PBXGroup;
+			children = (
+				25F0000A2EFF800000A1B2C3 /* NativeButton.h */,
+				25F0000B2EFF800000A1B2C3 /* NativeButton.mm */,
+				25F0000C2EFF800000A1B2C3 /* NativeScrubber.h */,
+				25F0000D2EFF800000A1B2C3 /* NativeScrubber.mm */,
+				25F0000E2EFF800000A1B2C3 /* NativeTimeLabel.h */,
+				25F0000F2EFF800000A1B2C3 /* NativeTimeLabel.mm */,
+				25F000142EFF800000A1B2C3 /* NativeContainers.h */,
+				25F000152EFF800000A1B2C3 /* NativeContainers.mm */,
+				25F000172EFF800000A1B2C3 /* NativeLayoutInflater.h */,
+				25F000182EFF800000A1B2C3 /* NativeLayoutInflater.mm */,
+			);
+			path = Controls;
+			sourceTree = "<group>";
+		};
+		25F000202EFF900000A1B2C3 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				25F000212EFF900000A1B2C3 /* GeneratedPlayerLayout.h */,
+				25F000222EFF900000A1B2C3 /* GeneratedPlayerLayout.mm */,
+			);
+			path = Generated;
+			sourceTree = "<group>";
+		};
 		2D16E6871FA4F8E400B85C8A /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
 				25688DF32EFF200000E61244 /* CoreMedia.framework */,
 				2584BB312EF1D2EF00C473C8 /* AVFoundation.framework */,
-				ED297162215061F000B7C4FE /* JavaScriptCore.framework */,
 				87D197E4775130520D13CC75 /* libPods-Player.a */,
 			);
 			name = Frameworks;
@@ -456,6 +531,15 @@
 				25B000082EFF400000A1B2C3 /* SubtitleManager.mm in Sources */,
 				25B0000C2EFF400000A1B2C3 /* ThumbnailProvider.mm in Sources */,
 				25C000022EFF500000A1B2C3 /* MediaSessionManager.mm in Sources */,
+				25D000022EFF600000A1B2C3 /* MenuOverlayView.mm in Sources */,
+				25E000102EFF700000A1B2C3 /* NativeThemeSystem.mm in Sources */,
+				25E000112EFF700000A1B2C3 /* NativeBaseControl.mm in Sources */,
+				25F000102EFF800000A1B2C3 /* NativeButton.mm in Sources */,
+				25F000122EFF800000A1B2C3 /* NativeScrubber.mm in Sources */,
+				25F000132EFF800000A1B2C3 /* NativeTimeLabel.mm in Sources */,
+				25F000162EFF800000A1B2C3 /* NativeContainers.mm in Sources */,
+				25F000192EFF800000A1B2C3 /* NativeLayoutInflater.mm in Sources */,
+				25F000232EFF900000A1B2C3 /* GeneratedPlayerLayout.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -479,7 +563,6 @@
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-ObjC",
 					"-lc++",
 					"-framework",
 					CoreMedia,
@@ -513,7 +596,6 @@
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
-					"-ObjC",
 					"-lc++",
 					"-framework",
 					CoreMedia,

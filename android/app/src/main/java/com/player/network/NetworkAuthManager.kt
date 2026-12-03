@@ -25,6 +25,7 @@ class NetworkAuthManager {
 
     var headers: Map<String, String> = emptyMap()
     var drmConfig: DrmConfig? = null
+    var onDrmError: ((code: Int, message: String) -> Unit)? = null
 
     fun configure(headers: Map<String, String>?, drmConfig: DrmConfig?) {
         this.headers = headers ?: emptyMap()
@@ -55,6 +56,20 @@ class NetworkAuthManager {
     }
 
     /**
+     * Validates DRM configuration without throwing, returning an error message if invalid.
+     */
+    fun validateDrmConfig(): String? {
+        val config = drmConfig ?: return null
+        if (config.type == DrmType.WIDEVINE &&
+            config.licenseServerUrl.isNotBlank() &&
+            !config.licenseServerUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return "DRM license server URL must use HTTPS: ${config.licenseServerUrl}"
+        }
+        return null
+    }
+
+    /**
      * Configures Widevine modular DRM session manager with custom license authorization headers.
      */
     fun buildDrmSessionManager(): DrmSessionManager? {
@@ -63,8 +78,10 @@ class NetworkAuthManager {
             return null
         }
 
-        require(config.licenseServerUrl.startsWith("https://")) {
-            "DRM license server URL must use HTTPS: ${config.licenseServerUrl}"
+        val validationError = validateDrmConfig()
+        if (validationError != null) {
+            onDrmError?.invoke(2002, validationError)
+            return null
         }
 
         val httpDrmFactory = DefaultHttpDataSource.Factory()
@@ -87,10 +104,11 @@ class NetworkAuthManager {
         val builder = MediaItem.Builder().setUri(videoUrl)
         val config = drmConfig
 
-        if (config != null && config.type == DrmType.WIDEVINE && config.licenseServerUrl.isNotBlank()) {
-            require(config.licenseServerUrl.startsWith("https://")) {
-                "DRM license server URL must use HTTPS for security"
-            }
+        if (validateDrmConfig() == null &&
+            config != null &&
+            config.type == DrmType.WIDEVINE &&
+            config.licenseServerUrl.isNotBlank()
+        ) {
             val drmBuilder = MediaItem.DrmConfiguration.Builder(C.WIDEVINE_UUID)
                 .setLicenseUri(config.licenseServerUrl)
                 .setMultiSession(config.multiSession)

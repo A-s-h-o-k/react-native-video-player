@@ -9,61 +9,10 @@
 #import "TopSection.h"
 #import "BottomSection.h"
 #import "../../Generated/PlayerThemeGenerated.h"
+#import "../../Generated/GeneratedPlayerLayout.h"
+#import "../../Controls/NativeLayoutInflater.h"
 
-#pragma mark - C++ Observer Implementation
-
-class ControlLayerObserverImpl : public PlayerCore::IPlayerStateObserver {
-public:
-    ControlLayerObserverImpl(__weak ControlLayer *layer) : layer_(layer) {}
-    virtual ~ControlLayerObserverImpl() = default;
-
-    void onStateChanged(PlayerCore::PlaybackState newState, PlayerCore::PlaybackState /*oldState*/) override {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            ControlLayer *l = layer_;
-            if (!l) return;
-            BOOL isPlaying = (newState == PlayerCore::PlaybackState::Playing);
-            BOOL isEnded = (newState == PlayerCore::PlaybackState::Ended);
-            l.playing = isPlaying;
-            [l.centerControlView setPlaying:isPlaying isEnded:isEnded];
-
-            if (newState == PlayerCore::PlaybackState::Buffering) {
-                [l.bufferingSpinner startAnimating];
-            } else {
-                [l.bufferingSpinner stopAnimating];
-            }
-
-            if (isPlaying) {
-                [l resetAutoHideTimer];
-            } else {
-                [l showControlsAnimated:YES];
-            }
-        });
-    }
-
-    void onTimeUpdated(double currentTime, double duration) override {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            ControlLayer *l = layer_;
-            if (!l) return;
-            [l.bottomControlView updateCurrentTime:currentTime duration:duration];
-        });
-    }
-
-    void onBufferUpdated(double bufferedTime, double percentage) override {
-        dispatch_async(dispatch_get_main_queue(), ^{
-            ControlLayer *l = layer_;
-            if (!l) return;
-            [l.bottomControlView updateBufferTime:bufferedTime percentage:percentage];
-        });
-    }
-    void onMuteChanged(bool /*isMuted*/, float /*volume*/) override {}
-    void onPlaybackRateChanged(float /*rate*/) override {}
-    void onError(int /*errorCode*/, const std::string& /*message*/) override {}
-
-private:
-    __weak ControlLayer *layer_;
-};
-
-#pragma mark - ControlLayer Implementation
+class ControlLayerObserverImpl;
 
 static UIColor *ColorFromHexString(NSString *hexString) {
   if (!hexString || hexString.length == 0) return nil;
@@ -97,7 +46,83 @@ static UIColor *ColorFromHexString(NSString *hexString) {
 @property (nonatomic, assign, readwrite) BOOL isFullscreen;
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *topSectionConstraints;
 @property (nonatomic, strong) NSArray<NSLayoutConstraint *> *bottomSectionConstraints;
+@property (nonatomic, strong, nullable) NativeLayoutResult *customLayoutResult;
+@property (nonatomic, strong, nullable) NSArray<NSLayoutConstraint *> *customLayoutConstraints;
+- (void)updateCustomLayoutPlayState:(BOOL)isPlaying isEnded:(BOOL)isEnded;
+- (void)handleCustomButtonAction:(nullable NSString *)action;
 @end
+
+#pragma mark - C++ Observer Implementation
+
+class ControlLayerObserverImpl : public PlayerCore::IPlayerStateObserver {
+public:
+    ControlLayerObserverImpl(__weak ControlLayer *layer) : layer_(layer) {}
+    virtual ~ControlLayerObserverImpl() = default;
+
+    void onStateChanged(PlayerCore::PlaybackState newState, PlayerCore::PlaybackState /*oldState*/) override {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ControlLayer *l = layer_;
+            if (!l) return;
+            BOOL isPlaying = (newState == PlayerCore::PlaybackState::Playing);
+            BOOL isEnded = (newState == PlayerCore::PlaybackState::Ended);
+            l.playing = isPlaying;
+            [l.centerControlView setPlaying:isPlaying isEnded:isEnded];
+            if (l.enableCustomLayout) {
+                [l updateCustomLayoutPlayState:isPlaying isEnded:isEnded];
+            }
+
+            if (newState == PlayerCore::PlaybackState::Buffering) {
+                [l.bufferingSpinner startAnimating];
+            } else {
+                [l.bufferingSpinner stopAnimating];
+            }
+
+            if (isPlaying) {
+                [l resetAutoHideTimer];
+            } else {
+                [l showControlsAnimated:YES];
+            }
+        });
+    }
+
+    void onTimeUpdated(double currentTime, double duration) override {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ControlLayer *l = layer_;
+            if (!l) return;
+            [l.bottomControlView updateCurrentTime:currentTime duration:duration];
+            if (l.enableCustomLayout && l.customLayoutResult) {
+                for (NativeTimeLabel *tl in l.customLayoutResult.timeLabels) {
+                    [tl updateTime:currentTime duration:duration];
+                }
+                for (NativeScrubber *s in l.customLayoutResult.scrubbers) {
+                    if (!s.isScrubbing) {
+                        s.duration = duration;
+                        s.progress = duration > 0 ? (currentTime / duration) : 0;
+                    }
+                }
+            }
+        });
+    }
+
+    void onBufferUpdated(double bufferedTime, double percentage) override {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ControlLayer *l = layer_;
+            if (!l) return;
+            [l.bottomControlView updateBufferTime:bufferedTime percentage:percentage];
+            if (l.enableCustomLayout && l.customLayoutResult) {
+                for (NativeScrubber *s in l.customLayoutResult.scrubbers) {
+                    s.bufferProgress = percentage / 100.0;
+                }
+            }
+        });
+    }
+    void onMuteChanged(bool /*isMuted*/, float /*volume*/) override {}
+    void onPlaybackRateChanged(float /*rate*/) override {}
+    void onError(int /*errorCode*/, const std::string& /*message*/) override {}
+
+private:
+    __weak ControlLayer *layer_;
+};
 
 
 @implementation ControlLayer
@@ -219,6 +244,67 @@ static UIColor *ColorFromHexString(NSString *hexString) {
     [self.bufferingSpinner.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
     [self.bufferingSpinner.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]
   ]];
+
+  self.settingsMenu = [[MenuOverlayView alloc] initWithFrame:CGRectZero];
+  self.settingsMenu.delegate = self;
+  self.currentPlaybackRate = 1.0f;
+  self.currentResizeMode = @"contain";
+
+  // 8. Unsupported Video Format Card (Centered, non-blocking)
+  self.unsupportedVideoCard = [[UIView alloc] init];
+  self.unsupportedVideoCard.backgroundColor = [UIColor colorWithRed:0.08 green:0.08 blue:0.08 alpha:0.88];
+  self.unsupportedVideoCard.layer.cornerRadius = 10.0;
+  self.unsupportedVideoCard.layer.borderWidth = 1.0;
+  self.unsupportedVideoCard.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.18].CGColor;
+  self.unsupportedVideoCard.clipsToBounds = YES;
+  self.unsupportedVideoCard.translatesAutoresizingMaskIntoConstraints = NO;
+  self.unsupportedVideoCard.userInteractionEnabled = NO;
+  self.unsupportedVideoCard.hidden = YES;
+
+  UIStackView *cardStack = [[UIStackView alloc] init];
+  cardStack.axis = UILayoutConstraintAxisVertical;
+  cardStack.alignment = UIStackViewAlignmentCenter;
+  cardStack.spacing = 6.0;
+  cardStack.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.unsupportedVideoCard addSubview:cardStack];
+
+  UIImageView *unsupportedIcon = [[UIImageView alloc] init];
+  unsupportedIcon.translatesAutoresizingMaskIntoConstraints = NO;
+  unsupportedIcon.tintColor = [UIColor colorWithRed:0.95 green:0.65 blue:0.2 alpha:1.0];
+  unsupportedIcon.contentMode = UIViewContentModeScaleAspectFit;
+  if (@available(iOS 13.0, tvOS 13.0, *)) {
+    UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:24.0 weight:UIImageSymbolWeightMedium];
+    unsupportedIcon.image = [UIImage systemImageNamed:@"video.slash.fill" withConfiguration:config] ?: [UIImage systemImageNamed:@"video.slash" withConfiguration:config] ?: [UIImage systemImageNamed:@"exclamationmark.triangle.fill" withConfiguration:config];
+  }
+  [cardStack addArrangedSubview:unsupportedIcon];
+
+  UILabel *titleLabel = [[UILabel alloc] init];
+  titleLabel.text = @"Video format not supported by OS";
+  titleLabel.textColor = UIColor.whiteColor;
+  titleLabel.font = [UIFont systemFontOfSize:14.0 weight:UIFontWeightSemibold];
+  titleLabel.textAlignment = NSTextAlignmentCenter;
+  titleLabel.numberOfLines = 0;
+  [cardStack addArrangedSubview:titleLabel];
+
+  UILabel *subLabel = [[UILabel alloc] init];
+  subLabel.text = @"Playing audio only";
+  subLabel.textColor = [UIColor colorWithWhite:0.75 alpha:1.0];
+  subLabel.font = [UIFont systemFontOfSize:12.0 weight:UIFontWeightRegular];
+  subLabel.textAlignment = NSTextAlignmentCenter;
+  [cardStack addArrangedSubview:subLabel];
+
+  [self addSubview:self.unsupportedVideoCard];
+
+  [NSLayoutConstraint activateConstraints:@[
+    [cardStack.topAnchor constraintEqualToAnchor:self.unsupportedVideoCard.topAnchor constant:12.0],
+    [cardStack.bottomAnchor constraintEqualToAnchor:self.unsupportedVideoCard.bottomAnchor constant:-12.0],
+    [cardStack.leadingAnchor constraintEqualToAnchor:self.unsupportedVideoCard.leadingAnchor constant:16.0],
+    [cardStack.trailingAnchor constraintEqualToAnchor:self.unsupportedVideoCard.trailingAnchor constant:-16.0],
+
+    [self.unsupportedVideoCard.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+    [self.unsupportedVideoCard.centerYAnchor constraintEqualToAnchor:self.centerYAnchor constant:-30.0],
+    [self.unsupportedVideoCard.widthAnchor constraintLessThanOrEqualToAnchor:self.widthAnchor multiplier:0.85]
+  ]];
 }
 
 - (void)updateSectionConstraints {
@@ -227,6 +313,9 @@ static UIColor *ColorFromHexString(NSString *hexString) {
   }
   if (self.bottomSectionConstraints.count > 0) {
     [NSLayoutConstraint deactivateConstraints:self.bottomSectionConstraints];
+  }
+  if (self.customLayoutConstraints.count > 0) {
+    [NSLayoutConstraint deactivateConstraints:self.customLayoutConstraints];
   }
 
   if (self.autoAdjustSafeArea) {
@@ -240,6 +329,15 @@ static UIColor *ColorFromHexString(NSString *hexString) {
       [self.bottomControlView.trailingAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.trailingAnchor],
       [self.bottomControlView.bottomAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.bottomAnchor constant:-4.0]
     ];
+    if (self.customLayoutResult) {
+      UIView *root = self.customLayoutResult.rootView;
+      self.customLayoutConstraints = @[
+        [root.leadingAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.leadingAnchor],
+        [root.trailingAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.trailingAnchor],
+        [root.topAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.topAnchor],
+        [root.bottomAnchor constraintEqualToAnchor:self.controlsContainerView.safeAreaLayoutGuide.bottomAnchor]
+      ];
+    }
   } else {
     self.topSectionConstraints = @[
       [self.topControlView.leadingAnchor constraintEqualToAnchor:self.controlsContainerView.leadingAnchor],
@@ -251,10 +349,129 @@ static UIColor *ColorFromHexString(NSString *hexString) {
       [self.bottomControlView.trailingAnchor constraintEqualToAnchor:self.controlsContainerView.trailingAnchor],
       [self.bottomControlView.bottomAnchor constraintEqualToAnchor:self.controlsContainerView.bottomAnchor constant:-4.0]
     ];
+    if (self.customLayoutResult) {
+      UIView *root = self.customLayoutResult.rootView;
+      self.customLayoutConstraints = @[
+        [root.leadingAnchor constraintEqualToAnchor:self.controlsContainerView.leadingAnchor],
+        [root.trailingAnchor constraintEqualToAnchor:self.controlsContainerView.trailingAnchor],
+        [root.topAnchor constraintEqualToAnchor:self.controlsContainerView.topAnchor],
+        [root.bottomAnchor constraintEqualToAnchor:self.controlsContainerView.bottomAnchor]
+      ];
+    }
   }
 
   [NSLayoutConstraint activateConstraints:self.topSectionConstraints];
   [NSLayoutConstraint activateConstraints:self.bottomSectionConstraints];
+  if (self.customLayoutConstraints.count > 0) {
+    [NSLayoutConstraint activateConstraints:self.customLayoutConstraints];
+  }
+}
+
+- (void)setEnableCustomLayout:(BOOL)enabled {
+  if (_enableCustomLayout == enabled && (enabled == (self.customLayoutResult != nil))) {
+    return;
+  }
+  _enableCustomLayout = enabled;
+
+  if (enabled) {
+    self.topControlView.hidden = YES;
+    self.centerControlView.hidden = YES;
+    self.bottomControlView.hidden = YES;
+    self.topGradientLayer.hidden = YES;
+    self.bottomGradientLayer.hidden = YES;
+
+    if (!self.customLayoutResult) {
+      self.customLayoutResult = [GeneratedPlayerLayout buildLayout];
+      UIView *root = self.customLayoutResult.rootView;
+      root.translatesAutoresizingMaskIntoConstraints = NO;
+      [self.controlsContainerView addSubview:root];
+      [self setupCustomLayoutBindings:self.customLayoutResult];
+      [self updateSectionConstraints];
+    }
+    self.customLayoutResult.rootView.hidden = NO;
+    [self updateCustomLayoutPlayState:self.playing isEnded:NO];
+  } else {
+    if (self.customLayoutResult) {
+      self.customLayoutResult.rootView.hidden = YES;
+    }
+    self.topControlView.hidden = NO;
+    self.centerControlView.hidden = NO;
+    self.bottomControlView.hidden = NO;
+    self.topGradientLayer.hidden = NO;
+    self.bottomGradientLayer.hidden = NO;
+  }
+  [self setNeedsLayout];
+}
+
+- (void)setupCustomLayoutBindings:(NativeLayoutResult *)result {
+  __weak ControlLayer *weakSelf = self;
+  for (NativeButton *btn in result.buttons) {
+    btn.onTap = ^(__kindof NativeBaseControl *control) {
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      NativeButton *button = (NativeButton *)control;
+      [strongSelf handleCustomButtonAction:button.actionIdentifier];
+    };
+  }
+
+  for (NativeScrubber *scrubber in result.scrubbers) {
+    scrubber.onScrubStart = ^(NativeScrubber *s) {
+      (void)s;
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      [strongSelf bottomSectionDidStartScrubbing:strongSelf.bottomControlView];
+    };
+    scrubber.onScrubUpdate = ^(NativeScrubber *s, NSTimeInterval time) {
+      (void)s;
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      [strongSelf bottomSection:strongSelf.bottomControlView didScrubToTime:time];
+    };
+    scrubber.onScrubEnd = ^(NativeScrubber *s, NSTimeInterval time) {
+      (void)s;
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      [strongSelf bottomSection:strongSelf.bottomControlView didEndScrubbing:time];
+    };
+  }
+}
+
+- (void)handleCustomButtonAction:(nullable NSString *)action {
+  [self resetAutoHideTimer];
+  if (!action) return;
+  if ([action isEqualToString:@"player:togglePlay"]) {
+    [self centerSectionDidTapPlayPause:self.centerControlView];
+  } else if ([action isEqualToString:@"player:rewind15"]) {
+    [self centerSection:self.centerControlView didTapRewind:self.centerControlView.skipInterval];
+  } else if ([action isEqualToString:@"player:forward15"]) {
+    [self centerSection:self.centerControlView didTapForward:self.centerControlView.skipInterval];
+  } else if ([action isEqualToString:@"player:fullscreen"]) {
+    [self bottomSectionDidTapFullscreen:self.bottomControlView];
+  } else if ([action isEqualToString:@"player:back"]) {
+    [self topSectionDidTapBack:self.topControlView];
+  } else if ([action isEqualToString:@"player:captions"]) {
+    [self topSectionDidTapCaptions:self.topControlView];
+  } else if ([action isEqualToString:@"player:settings"]) {
+    [self topSectionDidTapSettings:self.topControlView];
+  }
+}
+
+- (void)updateCustomLayoutPlayState:(BOOL)isPlaying isEnded:(BOOL)isEnded {
+  if (!self.customLayoutResult) return;
+  for (NativeButton *btn in self.customLayoutResult.buttons) {
+    if ([btn.actionIdentifier isEqualToString:@"player:togglePlay"]) {
+      if (isEnded) {
+        [btn setIconSource:@"gobackward" fallbackSystemIcon:@"gobackward" pointSize:36.0 weight:UIImageSymbolWeightRegular];
+        [btn configureAccessibilityWithLabel:@"Replay" hint:nil];
+      } else if (isPlaying) {
+        [btn setIconSource:@"pause.fill" fallbackSystemIcon:@"pause.fill" pointSize:36.0 weight:UIImageSymbolWeightRegular];
+        [btn configureAccessibilityWithLabel:@"Pause" hint:nil];
+      } else {
+        [btn setIconSource:@"play.fill" fallbackSystemIcon:@"play.fill" pointSize:36.0 weight:UIImageSymbolWeightRegular];
+        [btn configureAccessibilityWithLabel:@"Play" hint:nil];
+      }
+    }
+  }
 }
 
 - (void)setAutoAdjustSafeArea:(BOOL)autoAdjust {
@@ -384,7 +601,99 @@ static UIColor *ColorFromHexString(NSString *hexString) {
 }
 
 - (void)topSectionDidTapSettings:(TopSection *)section {
+  (void)section;
   [self invalidateAutoHideTimer];
+
+  __weak ControlLayer *weakSelf = self;
+
+  // 1. Playback Speed Submenu Items
+  NSArray<NSNumber *> *speeds = @[@0.5, @0.75, @1.0, @1.25, @1.5, @2.0];
+  NSMutableArray<MenuItem *> *speedItems = [NSMutableArray array];
+  for (NSNumber *num in speeds) {
+    float s = num.floatValue;
+    NSString *title = (fabs(s - 1.0f) < 0.01f) ? @"1.0x (Normal)" : [NSString stringWithFormat:@"%.2gx", s];
+    BOOL isSel = (fabs(weakSelf.currentPlaybackRate - s) < 0.01f);
+    MenuItem *item = [[MenuItem alloc] initWithId:[NSString stringWithFormat:@"speed_%.2f", s]
+                                            title:title
+                                         subtitle:nil
+                                         iconName:nil
+                                       isSelected:isSel
+                                         subItems:nil
+                                         onSelect:^(MenuItem *selectedItem) {
+      (void)selectedItem;
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      strongSelf.currentPlaybackRate = s;
+      if (strongSelf->_coordinator) {
+        strongSelf->_coordinator->requestPlaybackRate(s);
+      }
+      if (strongSelf.onPlaybackRateSelected) {
+        strongSelf.onPlaybackRateSelected(s);
+      }
+    }];
+    [speedItems addObject:item];
+  }
+
+  // 2. Video Options / Aspect Ratio Submenu Items
+  NSArray<NSDictionary *> *aspectOptions = @[
+    @{ @"id": @"contain", @"title": @"Fit to Screen (Letterbox)" },
+    @{ @"id": @"cover", @"title": @"Zoom / Fill (Crop)" },
+    @{ @"id": @"stretch", @"title": @"Stretch to Fill" }
+  ];
+  NSMutableArray<MenuItem *> *videoItems = [NSMutableArray array];
+  for (NSDictionary *opt in aspectOptions) {
+    NSString *mode = opt[@"id"];
+    NSString *title = opt[@"title"];
+    BOOL isSel = [weakSelf.currentResizeMode isEqualToString:mode];
+    MenuItem *item = [[MenuItem alloc] initWithId:mode
+                                            title:title
+                                         subtitle:nil
+                                         iconName:nil
+                                       isSelected:isSel
+                                         subItems:nil
+                                         onSelect:^(MenuItem *selectedItem) {
+      (void)selectedItem;
+      ControlLayer *strongSelf = weakSelf;
+      if (!strongSelf) return;
+      strongSelf.currentResizeMode = mode;
+      if (strongSelf.onResizeModeSelected) {
+        strongSelf.onResizeModeSelected(mode);
+      }
+    }];
+    [videoItems addObject:item];
+  }
+
+  // 3. Root Menu Items
+  NSString *speedSubtitle = (fabs(self.currentPlaybackRate - 1.0f) < 0.01f) ? @"Normal" : [NSString stringWithFormat:@"%.2gx", self.currentPlaybackRate];
+  NSString *videoSubtitle = @"Fit";
+  if ([self.currentResizeMode isEqualToString:@"cover"]) {
+    videoSubtitle = @"Fill";
+  } else if ([self.currentResizeMode isEqualToString:@"stretch"]) {
+    videoSubtitle = @"Stretch";
+  }
+
+  MenuItem *speedRoot = [[MenuItem alloc] initWithId:@"playback_speed"
+                                               title:@"Playback Speed"
+                                            subtitle:speedSubtitle
+                                            iconName:@"speedometer"
+                                          isSelected:NO
+                                            subItems:speedItems
+                                            onSelect:nil];
+
+  MenuItem *videoRoot = [[MenuItem alloc] initWithId:@"video_options"
+                                               title:@"Video Options"
+                                            subtitle:videoSubtitle
+                                            iconName:@"aspectratio"
+                                          isSelected:NO
+                                            subItems:videoItems
+                                            onSelect:nil];
+
+  NSArray<MenuItem *> *rootItems = @[ speedRoot, videoRoot ];
+  [self.settingsMenu showInView:self withItems:rootItems title:@"Settings"];
+}
+
+- (void)setShowSettingsButton:(BOOL)show {
+  [self.topControlView setShowSettingsButton:show];
 }
 
 - (void)setTitle:(NSString *)title {
@@ -447,12 +756,24 @@ static UIColor *ColorFromHexString(NSString *hexString) {
 #pragma mark - UIGestureRecognizerDelegate
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+  if (self.settingsMenu.isPresented) {
+    return NO;
+  }
   if ([touch.view isKindOfClass:[UIControl class]] ||
       [touch.view isKindOfClass:[UIButton class]] ||
       [touch.view isKindOfClass:[UISlider class]]) {
     return NO;
   }
   return YES;
+}
+
+#pragma mark - MenuOverlayViewDelegate
+
+- (void)menuOverlayViewDidDismiss:(MenuOverlayView *)menuView {
+  (void)menuView;
+  if (self.playing) {
+    [self resetAutoHideTimer];
+  }
 }
 
 #pragma mark - Visibility & Auto-Hide Lifecycle
@@ -541,6 +862,9 @@ static UIColor *ColorFromHexString(NSString *hexString) {
   UIColor *c = ColorFromHexString(colorHex);
   if (c) {
     [self.bottomControlView setAccentColor:c];
+    if (self.settingsMenu) {
+      self.settingsMenu.accentColor = c;
+    }
   }
 }
 
@@ -620,7 +944,20 @@ static UIColor *ColorFromHexString(NSString *hexString) {
   }
 }
 
+- (void)setVideoTrackSupported:(BOOL)supported {
+  dispatch_async(dispatch_get_main_queue(), ^{
+    self.unsupportedVideoCard.hidden = supported;
+    if (!supported) {
+      UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+                                      @"Video format not supported by OS. Playing audio only.");
+    }
+  });
+}
+
 - (void)autoHideTimerFired:(NSTimer *)timer {
+  if (self.settingsMenu.isPresented) {
+    return;
+  }
   if (self.playing) {
     [self hideControlsAnimated:YES];
   }

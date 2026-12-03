@@ -20,6 +20,7 @@
     "showRewindButton": true,
     "showForwardButton": true,
     "showPlayPauseButton": true,
+    "showSettingsButton": true,
     "showFullscreenButton": false,
     "controls": true
   }

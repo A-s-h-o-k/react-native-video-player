@@ -106,7 +106,7 @@ sequenceDiagram
     Overlay->>Overlay: Updates Play/Pause Icon, Slider Thumb, and Time Labels
 
     Note over Core, JS: LANE 2: LOW-FREQUENCY LANE (Async Telemetry & Business Logic)
-    Core-->>JS: onProgress({ currentTime, duration }) [Throttled: 1s interval]
+    Core-->>JS: onLoad / onBuffer / onEnd / onProgress({ currentTime, duration, playableDuration }) [~250ms cadence]
     JS->>JS: Update Watch History / Analytics Database
     JS->>Core: playerRef.current.pause() [Imperative Command]
     Core->>Engine: executePause()
@@ -173,6 +173,13 @@ The native control overlay is composed of modular native sections hosted inside 
   - Communicates via decoupled delegate/listener interfaces.
 - **Top Section (`TopSection`)**:
   - Video title display, back navigation button, and overflow/settings menu.
+- **Menu Overlay Subsystem (`MenuOverlayView` & `MenuItem`)**:
+  - Reusable, data-driven modal overlay for secondary player options (dark frosted glass on iOS, dark Material card on Android).
+  - Multi-level hierarchical navigation stack with back/title/close header controls.
+  - Wired directly to `TopSection` settings button:
+    - **Playback Speed**: 0.5x, 0.75x, 1.0x (Normal), 1.25x, 1.5x, 2.0x, directly invoking C++ coordinator `requestPlaybackRate()` and updating Media Sessions.
+    - **Video Options**: Contain (Letterbox), Cover (Zoom/Crop), Stretch (Fill Screen).
+  - Auto-hide timer paused while menu is active; D-pad remote focus traversal and VoiceOver/TalkBack support.
 - **Bottom Section (`BottomSection`)**:
   - Elapsed time label, high-precision 60fps seek bar / slider, duration label, and fullscreen toggle.
 
@@ -221,7 +228,7 @@ The native control overlay is composed of modular native sections hosted inside 
   - [PlayerStateCoordinator.hpp](file:///Users/ashokammineni/video-player/new_2/Player/cpp/PlayerStateCoordinator.hpp) & [PlayerStateCoordinator.cpp](file:///Users/ashokammineni/video-player/new_2/Player/cpp/PlayerStateCoordinator.cpp): Thread-safe state machine, mutex-guarded 3-phase scrub engine, auto-pruning `std::weak_ptr` observer bus.
   - Architecture Spec: [state_manager_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/state_manager_arch.md).
 - **iOS Native Engine Adapter & Root Wiring**:
-  - [AVPlayerAdapter.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.h) & [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm): Implements `IPlaybackEngineBridge` via in-place `AVPlayerAdapterBridge`, binds `AVPlayer` KVO (`timeControlStatus`, `duration`) and periodic time observer to notify `PlayerStateCoordinator`. Includes playhead-aware buffer range lookup, 0.5s throttling, 30s forward buffer limit, low-latency live edge (`configuredTimeOffsetFromLive = 2.0`), network RTT/ping telemetry via `AVPlayerItemAccessLog`, and in-stream timed metadata parsing via `AVPlayerItemMetadataOutput`.
+  - [AVPlayerAdapter.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.h) & [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm): Implements `IPlaybackEngineBridge` via in-place `AVPlayerAdapterBridge`, binds `AVPlayer` KVO (`timeControlStatus`, `duration`) and periodic time observer to notify `PlayerStateCoordinator`. Includes playhead-aware buffer range lookup, 0.5s throttling, dynamic forward buffering (AVPlayer default), live-only low-latency edge (`configuredTimeOffsetFromLive = 2.0` guarded by `CMTIME_IS_INDEFINITE`), network RTT/ping telemetry via `AVPlayerItemAccessLog`, and in-stream timed metadata parsing via `AVPlayerItemMetadataOutput`.
   - [RCTVideoPlayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.mm): Instantiates `PlayerStateCoordinator` and `AVPlayerAdapter`, registers observers, wires `ControlLayer`, and handles Fabric view recycling (`prepareForRecycle`) with defensive reload checks on remount.
   - Architecture Spec: [core_player_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/core_player_arch.md).
 - **Base Button Primitives (`CommonButton`)**:
@@ -243,16 +250,16 @@ The native control overlay is composed of modular native sections hosted inside 
 - **Android C++ JNI Bridge & Root Wiring**:
   - [PlayerStateCoordinatorJni.cpp](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/jni/PlayerStateCoordinatorJni.cpp): Bridges C++ `PlayerStateCoordinator` to JVM with `AndroidPlaybackEngineBridge` and `AndroidStateObserverBridge`.
   - [PlayerStateCoordinator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/core/PlayerStateCoordinator.kt): Kotlin facade exposing the full 3-phase scrub and deterministic state machine API.
-  - [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt): Instantiates coordinator, connects ExoPlayer engine bridge, and pipes state and scrub events directly to `ControlLayer.kt`.
+  - [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt): Instantiates coordinator, connects ExoPlayer engine bridge, and pipes state and scrub events directly to `ControlLayer.kt`. Features URL idempotency guarding in `setUrl` (preventing reload/restart on Fabric re-renders), lifecycle pause/resume playhead preservation (`onHostPause`/`onHostResume`), synchronous position capture during fullscreen Dialog attachment/detachment, and window detachment safety.
 - **Dedicated Networking, Authorization & Hardware DRM Subsystem**:
   - iOS / tvOS: [NetworkAuthManager.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.h) & [NetworkAuthManager.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.mm) (`AVContentKeySessionDelegate`, Apple FairPlay Streaming SPC <-> CKC exchange, `AVURLAssetHTTPHeaderFieldsKey` injection).
-  - Android / Android TV: [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt), and [TokenRefreshAuthenticator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/TokenRefreshAuthenticator.kt) (`DefaultHttpDataSource.Factory`, Google Widevine Modular L1/L3 via `DefaultDrmSessionManager`, low-latency live streaming via `MediaItem.LiveConfiguration`, `DefaultLoadControl` 1s preroll / 3s rebuffer with time-over-size RAM prioritization, thread-safe token refresh and replay).
+  - Android / Android TV: [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt) and [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt) (`DefaultHttpDataSource.Factory`, Google Widevine Modular L1/L3 via `DefaultDrmSessionManager` with non-HTTPS guard, low-latency live streaming via `MediaItem.LiveConfiguration`, `DefaultLoadControl` 1s preroll / 3s rebuffer with time-over-size RAM prioritization).
   - Architecture Spec: [network_auth_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/network_auth_arch.md).
 - **Pure Fabric Native Component & Demo App**:
   - [specs/VideoPlayerNativeComponent.ts](file:///Users/ashokammineni/video-player/new_2/Player/specs/VideoPlayerNativeComponent.ts): Codegen native component specification with `headers?: string` and `drm?: string`.
-  - [src/index.tsx](file:///Users/ashokammineni/video-player/new_2/Player/src/index.tsx): Exports typed Fabric `<VideoPlayer />` component with `DrmOptions` and serialized props.
-  - iOS Root: [RCTVideoPlayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.h) & [RCTVideoPlayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.mm) (Pure Fabric `RCTViewComponentView` subclass with typed C++ `Props`).
-  - Android Root: [ReactVideoPlayerManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayerManager.kt) & [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt).
+  - [src/index.tsx](file:///Users/ashokammineni/video-player/new_2/Player/src/index.tsx): Exports typed Fabric `<VideoPlayer />` component with `DrmOptions`, `VideoPlayerRef` imperative handle (`play()`, `pause()`, `seekTo()`, `setVolume()`, `setMuted()`, `toggleFullscreen()`), and essential playback props (`muted`, `volume`, `loop`, `poster`).
+  - iOS Root: [RCTVideoPlayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.h) & [RCTVideoPlayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.mm) (Pure Fabric `RCTViewComponentView` subclass with typed C++ `Props`, poster view, audio volume/mute handling, and loop playback).
+  - Android Root: [ReactVideoPlayerManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayerManager.kt) & [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt): Exposes Fabric view manager supporting `muted`, `volume`, `loop`, `poster`, and default `seekTo = -1` guard to prevent codegen default-0 seek resets during state updates.
   - [App.tsx](file:///Users/ashokammineni/video-player/new_2/Player/App.tsx): Clean demo screen rendering `<VideoPlayer />`.
 - **Testing Architecture & Enterprise Benchmarks**:
   - Architecture Spec: [TESTING_ARCHITECTURE.md](file:///Users/ashokammineni/video-player/new_2/Player/TESTING_ARCHITECTURE.md) (Multi-tier testing pyramid from C++ GoogleTest/ASan to Maestro E2E, 100-cycle memory soak, 12h soak, chaos network injection, and industry production benchmarks table).
@@ -282,3 +289,9 @@ The native control overlay is composed of modular native sections hosted inside 
    - D-pad 2D navigation grid focus engine scaling.
 4. **Picture-in-Picture (PiP) & Background Playback**:
    - `AVPictureInPictureController` (iOS) & `enterPictureInPictureMode()` (Android).
+5. **Optional Pluggable Codecs & Fallback Decoder Engines**:
+   - Preserve lean OS-native defaults (`AVPlayer` & `Media3 ExoPlayer`) with zero forced binary bloat.
+   - Android: opt-in Gradle flags enabling Media3 `DefaultRenderersFactory` extension renderers (`media3-decoder-av1`, `media3-decoder-vp9`, `media3-decoder-ffmpeg`) in `BasePlayer.kt`.
+   - iOS / tvOS: optional registered `EngineFactory` / fallback engine adapter via `IPlaybackEngineBridge` (e.g. `dav1d` XCFramework or BSD/LGPL decoder engine) invoked before `onUnsupportedVideo`, preserving Rule 4 & 5 renderer alignment and FairPlay/PiP boundaries.
+   - Runtime `decoderMode` (`'auto' | 'hardware' | 'software'`) configuration option.
+   - Architecture Spec: [pluggable_codecs_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/pluggable_codecs_arch.md).

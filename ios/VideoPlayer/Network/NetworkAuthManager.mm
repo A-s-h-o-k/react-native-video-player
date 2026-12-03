@@ -36,14 +36,58 @@
                    drmConfig:(nullable NSDictionary<NSString *, id> *)drmConfig {
     _headers = [headers copy];
 
-    if (drmConfig) {
-        _drmLicenseServerUrl = [drmConfig[@"licenseServerUrl"] copy];
-        _drmCertificateUrl = [drmConfig[@"certificateUrl"] copy];
-        _drmHeaders = [drmConfig[@"headers"] copy];
+    if (drmConfig && drmConfig.count > 0) {
+        id licenseObj = drmConfig[@"licenseServerUrl"];
+        NSString *licenseUrl = [licenseObj isKindOfClass:[NSString class]] ? (NSString *)licenseObj : nil;
+        if (licenseUrl.length == 0) {
+            id fallbackObj = drmConfig[@"licenseUrl"];
+            if ([fallbackObj isKindOfClass:[NSString class]]) {
+                licenseUrl = (NSString *)fallbackObj;
+            }
+        }
+
+        id certObj = drmConfig[@"certificateUrl"];
+        NSString *certUrlStr = [certObj isKindOfClass:[NSString class]] ? (NSString *)certObj : nil;
+
+        id drmHeadersObj = drmConfig[@"headers"];
+        _drmHeaders = [drmHeadersObj isKindOfClass:[NSDictionary class]] ? [drmHeadersObj copy] : nil;
+
+        // Reset cached certificate so a new DRM configuration never reuses a prior stream's cert
+        _appCertificateData = nil;
+
+        if (licenseUrl.length > 0 && ![[licenseUrl lowercaseString] hasPrefix:@"https://"]) {
+            NSLog(@"[NetworkAuthManager] DRM license server URL must use HTTPS: %@", licenseUrl);
+            _drmLicenseServerUrl = nil;
+            _drmCertificateUrl = nil;
+            if ([self.delegate respondsToSelector:@selector(networkAuthManagerDidEncounterDrmError:)]) {
+                NSError *httpsErr = [NSError errorWithDomain:@"com.player.drm"
+                                                        code:2002
+                                                    userInfo:@{NSLocalizedDescriptionKey: @"DRM license server URL must use HTTPS"}];
+                [self.delegate networkAuthManagerDidEncounterDrmError:httpsErr];
+            }
+            return;
+        }
+
+        _drmLicenseServerUrl = [licenseUrl copy];
+        _drmCertificateUrl = [certUrlStr copy];
 
         // Pre-fetch Apple Application Certificate if URL is provided
         if (_drmCertificateUrl.length > 0) {
-            [self fetchApplicationCertificateWithUrl:[NSURL URLWithString:_drmCertificateUrl]];
+            NSURL *certUrl = [NSURL URLWithString:_drmCertificateUrl];
+            if (certUrl) {
+                [self fetchApplicationCertificateWithUrl:certUrl];
+            }
+        }
+    } else {
+        _drmLicenseServerUrl = nil;
+        _drmCertificateUrl = nil;
+        _drmHeaders = nil;
+        _appCertificateData = nil;
+        if (self.contentKeySession) {
+            if (@available(iOS 11.0, tvOS 11.0, *)) {
+                [self.contentKeySession setDelegate:nil queue:nil];
+            }
+            self.contentKeySession = nil;
         }
     }
 }
@@ -58,12 +102,20 @@
 
     AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:assetOptions];
 
-    // 2. Setup FairPlay DRM if license URL is provided
+    // 2. Setup FairPlay DRM if license URL is provided, or clear any previous key session
     if (self.drmLicenseServerUrl.length > 0) {
         if (@available(iOS 11.0, tvOS 11.0, *)) {
+            if (self.contentKeySession) {
+                [self.contentKeySession setDelegate:nil queue:nil];
+            }
             self.contentKeySession = [AVContentKeySession contentKeySessionWithKeySystem:AVContentKeySystemFairPlayStreaming];
             [self.contentKeySession setDelegate:self queue:self.drmQueue];
         }
+    } else if (self.contentKeySession) {
+        if (@available(iOS 11.0, tvOS 11.0, *)) {
+            [self.contentKeySession setDelegate:nil queue:nil];
+        }
+        self.contentKeySession = nil;
     }
 
     AVPlayerItem *playerItem = [AVPlayerItem playerItemWithAsset:asset];

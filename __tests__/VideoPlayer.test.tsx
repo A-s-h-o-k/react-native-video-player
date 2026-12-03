@@ -48,6 +48,11 @@ describe('VideoPlayer Component', () => {
     expect(tree).toBeDefined();
     expect(tree.props.videoUrl).toBe('https://example.com/stream.m3u8');
     expect(tree.props.seekTo).toBe(42);
+    expect(tree.props.onProgress).toBe(onProgress);
+    expect(tree.props.onLoad).toBe(onLoad);
+    expect(tree.props.onVideoError).toBe(onVideoError);
+    expect(tree.props.onBuffer).toBe(onBuffer);
+    expect(tree.props.onEnd).toBe(onEnd);
   });
 
   it('filters negative seekTo', async () => {
@@ -62,5 +67,83 @@ describe('VideoPlayer Component', () => {
     });
     const tree = renderer.toJSON();
     expect(tree.props.seekTo).toBeUndefined();
+  });
+
+  it('passes showSettingsButton and onPlaybackRateChange correctly', async () => {
+    let renderer: any;
+    const onPlaybackRateChange = jest.fn();
+
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/video.mp4"
+          showSettingsButton={false}
+          onPlaybackRateChange={onPlaybackRateChange}
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.showSettingsButton).toBe(false);
+    expect(tree.props.onPlaybackRateChange).toBe(onPlaybackRateChange);
+  });
+
+  it('passes enableCustomLayout prop correctly', async () => {
+    let renderer: any;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/video.mp4"
+          enableCustomLayout={true}
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.enableCustomLayout).toBe(true);
+  });
+
+  it('defaults enableCustomLayout to false when omitted', async () => {
+    let renderer: any;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/video.mp4"
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.enableCustomLayout).toBe(false);
+  });
+
+  it('serializes drm configuration with licenseServerUrl accurately', async () => {
+    let renderer: any;
+    const drmConfig = {
+      type: 'widevine' as const,
+      licenseServerUrl: 'https://wv.example.com/license',
+      certificateUrl: 'https://fps.example.com/cert.cer',
+      headers: { Authorization: 'Bearer drm-token' },
+      multiSession: true,
+    };
+
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/protected.mpd"
+          drm={drmConfig}
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(JSON.parse(tree.props.drm)).toEqual(drmConfig);
+  });
+
+  it('omits serialized drm when drm prop is not provided', async () => {
+    let renderer: any;
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer videoUrl="https://example.com/clear.mp4" />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.drm).toBeUndefined();
   });
 });

@@ -10,7 +10,7 @@ The **Networking, Authorization & Hardware DRM Subsystem** provides a zero-UI, e
 |   <VideoPlayer                                                                        |
 |      videoUrl="https://stream.example.com/live/master.m3u8"                          |
 |      headers={{ Authorization: "Bearer eyJhbGc...", "X-Client-ID": "tvos-123" }}     |
-|      drm={{ type: "fairplay", licenseUrl: "...", certificateUrl: "..." }}             |
+|      drm={{ type: "fairplay", licenseServerUrl: "...", certificateUrl: "..." }}             |
 |   />                                                                                  |
 +-------------------------------------------+-------------------------------------------+
                                             |
@@ -46,7 +46,7 @@ The **Networking, Authorization & Hardware DRM Subsystem** provides a zero-UI, e
 1. **Zero-UI Headless Separation**: Networking and DRM logic reside strictly in platform-native network primitives, entirely decoupled from buttons, scrub bars, and touch layers.
 2. **Strict Cross-Platform Parity**: Apple FairPlay Streaming (iOS/tvOS) and Google Widevine Modular (Android/Fire TV) are configured through a single unified TypeScript API (`headers`, `drm`).
 3. **Hardware-Enclave Security**: Key generation occurs within the device's hardware Secure Enclave (Apple FairPlay) or Trusted Execution Environment / TEE (Android Widevine Security Level 1), guaranteeing stream decryption keys are never exposed in user-space RAM or JavaScript.
-4. **Resilient Interception & Dynamic Token Refresh**: Sub-manifest and chunk downloads automatically inherit authorization headers; 401/403 HTTP errors trigger synchronized token renewals without dropping playback sessions or blanking screens.
+4. **Resilient Interception**: Sub-manifest and chunk downloads automatically inherit authorization headers; imperative mid-stream bearer updates are exposed via `updateAuthToken` *(automatic 401/403 retry is `[PLANNED]` for v2.0)*.
 5. **Unified Error Propagation**: Network timeouts, HTTP status failures, and DRM license rejections flow synchronously into the shared C++ `PlayerStateCoordinator` to fire standardized error payloads to React Native.
 
 ---
@@ -71,8 +71,7 @@ Player/
 │           └── AVPlayerAdapter.mm      # AVURLAsset creation & DRM session hookup
 └── android/app/src/main/java/com/player/
     └── network/
-        ├── DrmConfig.kt                # DrmType enum (Widevine, FairPlay, ClearKey) & config
-        ├── TokenRefreshAuthenticator.kt# Thread-safe 401 token refresh & request retry
+        ├── DrmConfig.kt                # DrmType enum (Widevine, FairPlay) & config parser
         └── NetworkAuthManager.kt       # DefaultDrmSessionManager & MediaSource builder
 ```
 
@@ -135,7 +134,7 @@ FairPlay uses public-key cryptography to negotiate content encryption keys insid
 2. **Asset Binding**: The asset's `AVContentKeyRecipient` (the `AVURLAssetContentKeySessionSupport`) is attached to the session before loading.
 3. **Application Certificate Fetch**: The Application Certificate is fetched from `drmConfig[@"certificateUrl"]` and cached in memory.
 4. **SPC Generation**: When the engine encounters an encrypted chunk, `didProvideContentKeyRequest` is invoked. The manager requests the SPC payload from the hardware enclave using `[keyRequest makeStreamingContentKeyRequestDataForApp:certificate contentIdentifier:assetId ...]`.
-5. **CKC License Exchange**: The SPC is POSTed to `drmConfig[@"licenseUrl"]` with headers (`Content-Type: application/octet-stream` plus any custom DRM headers).
+5. **CKC License Exchange**: The SPC is POSTed to `drmConfig[@"licenseServerUrl"]` (with `licenseUrl` legacy fallback) with headers (`Content-Type: application/octet-stream` plus any custom DRM headers). Note: Switching back to a clear stream clears `_drmLicenseServerUrl`, `_drmCertificateUrl`, `_drmHeaders`, `_appCertificateData`, and detaches `AVContentKeySession`.
 6. **Key Injection**: The returned CKC payload is passed to `[keyRequest processContentKeyResponse:[AVContentKeyResponse contentKeyResponseWithFairPlayStreamingKeyResponseData:ckcData]]`.
 
 ---
@@ -163,7 +162,7 @@ Android devices support Widevine Modular via the Android HAL and hardware TrustZ
 
 ```kotlin
 // Widevine UUID: C.WIDEVINE_UUID (edef8ba9-79d6-4ace-a3c8-27dcd51d21ed)
-val drmCallback = HttpMediaDrmCallback(drmConfig.licenseUrl, drmHttpDataSourceFactory)
+val drmCallback = HttpMediaDrmCallback(drmConfig.licenseServerUrl, drmHttpDataSourceFactory)
 drmConfig.headers?.forEach { (key, value) ->
     drmCallback.setKeyRequestProperty(key, value)
 }
@@ -183,36 +182,13 @@ val drmSessionManager = DefaultDrmSessionManager.Builder()
 
 ---
 
-## 5. Token Interception, Rotation & Auto-Refresh
+## 5. Token Interception, Rotation & Auto-Refresh `[PLANNED for v2.0]`
 
-### 5.1 The Stale Token Dilemma
-Long-form video streams (live broadcasts, sports events, 2+ hour feature films) frequently exceed token expiration windows (e.g., JWT expiring in 15 or 30 minutes). When a manifest refresh or segment download fails with HTTP `401 Unauthorized`:
-1. Traditional naive players crash or trigger a full reload, causing buffering spinners and dropped frames.
-2. The `TokenRefreshAuthenticator` intercepts the 401, coordinates with the token provider service, injects the refreshed token, and replays the failed request in the background.
+### 5.1 Mid-Stream Bearer Token Rotation (`[COMPLETED]` in v1.0)
+`NetworkAuthManager` provides `updateAuthToken(newToken)` on both iOS/tvOS and Android/Android TV so host apps can update bearer tokens in active network configurations without re-mounting the player view.
 
-```
-[ Chunk Fetch (T=1800s) ] ---> HTTP GET chunk_120.m4s (Bearer Token Expired)
-                                           |
-                                           v
-                             HTTP 401 / 403 Forbidden
-                                           |
-                                           v
-                       [ TokenRefreshAuthenticator ]
-                                           |
-                              Acquire Mutex / Lock
-                                           |
-                        Call tokenProvider.refreshToken()
-                                           |
-                                    Update header:
-                       Authorization: Bearer <NEW_JWT>
-                                           |
-                         Replay HTTP GET chunk_120.m4s
-                                           |
-                                           v
-                               HTTP 200 OK (Chunk Loaded)
-                                           |
-                              Seamless Video Playback
-```
+### 5.2 Automated 401/403 Retry Interceptor (`[PLANNED]` for v2.0)
+Long-form video streams (live broadcasts, sports events, 2+ hour feature films) frequently exceed token expiration windows (e.g., JWT expiring in 15 or 30 minutes). A dedicated `401 Unauthorized` / `403 Forbidden` OkHttp/URLSession interceptor (`TokenRefreshAuthenticator`) is planned for v2.0 so manifest refreshes or segment downloads can synchronously renew credentials and replay failed requests without dropping playback sessions.
 
 ---
 
@@ -296,7 +272,7 @@ const styles = StyleSheet.create({
   }}
   drm={{
     type: "fairplay",
-    licenseUrl: "https://fps.example.com/license",
+    licenseServerUrl: "https://fps.example.com/license",
     certificateUrl: "https://fps.example.com/cert/app_cert.cer",
     headers: {
       "X-Custom-License-Key": "enterprise_tenant_42"
@@ -314,7 +290,7 @@ const styles = StyleSheet.create({
   title="Widevine L1 4K Feature"
   drm={{
     type: "widevine",
-    licenseUrl: "https://proxy.example.com/widevine/license",
+    licenseServerUrl: "https://proxy.example.com/widevine/license",
     multiSession: true,
     headers: {
       "PreAuthorization": "widevine_token_9988"

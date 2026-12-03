@@ -9,15 +9,20 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.player.R
 import com.player.ui.sections.BottomSection
 import com.player.ui.sections.BottomSectionListener
 import com.player.ui.sections.CenterSection
 import com.player.ui.sections.CenterSectionListener
 import com.player.ui.sections.TopSection
 import com.player.ui.sections.TopSectionListener
+import com.player.ui.common.menu.MenuItem
+import com.player.ui.common.menu.MenuOverlayView
 
 class ControlLayer @JvmOverloads constructor(
     context: Context,
@@ -35,17 +40,30 @@ class ControlLayer @JvmOverloads constructor(
         private set
     var onFullscreenToggleRequested: ((Boolean) -> Unit)? = null
     var onCaptionsToggleRequested: (() -> Unit)? = null
+    var onPlaybackRateSelected: ((Float) -> Unit)? = null
+    var onResizeModeSelected: ((String) -> Unit)? = null
     var autoHideTimeoutMs: Long = 5000L
+
+    var currentPlaybackRate: Float = 1.0f
+    var currentResizeMode: String = "contain"
 
     val topSection: TopSection
     val centerSection: CenterSection
     val bottomSection: BottomSection
     val bufferingSpinner: ProgressBar
+    val settingsMenu: MenuOverlayView
+    val unsupportedVideoCard: LinearLayout
+
+    var isCustomLayoutEnabled: Boolean = false
+        private set
+    var customLayoutResult: com.player.ui.layout.NativeLayoutResult? = null
+        private set
 
     private var controlsVisible: Boolean = true
     private var lastReportedBuffer: Double = -1.0
     private val mainHandler = Handler(Looper.getMainLooper())
     private val autoHideRunnable = Runnable {
+        if (settingsMenu.isPresented) return@Runnable
         if (isPlaying) {
             hideControls(animated = true)
         }
@@ -65,6 +83,23 @@ class ControlLayer @JvmOverloads constructor(
                 bottomSection.updateTime(current, duration)
                 val pct = if (duration > 0.0) Math.min(100.0, (buffered / duration) * 100.0) else 0.0
                 bottomSection.updateBuffer(buffered, pct)
+
+                if (isCustomLayoutEnabled) {
+                    customLayoutResult?.let { res ->
+                        res.timeLabels.forEach { label ->
+                            label.updateTime(current, duration)
+                        }
+                        res.scrubbers.forEach { scrubber ->
+                            if (!scrubber.isScrubbing) {
+                                scrubber.durationSeconds = duration
+                                val prog = if (duration > 0.0) (current / duration).toFloat() else 0f
+                                val bufProg = if (duration > 0.0) (buffered / duration).toFloat() else 0f
+                                scrubber.setProgress(prog)
+                                scrubber.setBufferProgress(bufProg)
+                            }
+                        }
+                    }
+                }
             }
             if (isPlaying) {
                 mainHandler.postDelayed(this, 250L) // 4 times a second
@@ -121,12 +156,58 @@ class ControlLayer @JvmOverloads constructor(
         }
         addView(bufferingSpinner, spinnerParams)
 
-        // 5. Background Tap to Toggle
+        // 5. Settings Menu Overlay (Z: 2)
+        settingsMenu = MenuOverlayView(context).apply {
+            onDismissListener = {
+                if (isPlaying) {
+                    resetAutoHideTimer()
+                }
+            }
+        }
+        addView(settingsMenu)
+
+        // 5b. Unsupported Video Card (Centered, non-blocking)
+        unsupportedVideoCard = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            val padH = (16 * resources.displayMetrics.density).toInt()
+            val padV = (12 * resources.displayMetrics.density).toInt()
+            setPadding(padH, padV, padH, padV)
+            background = GradientDrawable().apply {
+                setColor(Color.argb(225, 20, 20, 20))
+                cornerRadius = 10f * resources.displayMetrics.density
+                setStroke((1 * resources.displayMetrics.density).toInt(), Color.argb(45, 255, 255, 255))
+            }
+            val titleView = TextView(context).apply {
+                text = "Video format not supported by OS"
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            val subView = TextView(context).apply {
+                text = "Playing audio only"
+                setTextColor(Color.parseColor("#AAAAAA"))
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding(0, (4 * resources.displayMetrics.density).toInt(), 0, 0)
+            }
+            addView(titleView)
+            addView(subView)
+        }
+        val cardParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER
+            bottomMargin = (30 * resources.displayMetrics.density).toInt()
+        }
+        addView(unsupportedVideoCard, cardParams)
+
+        // 6. Background Tap to Toggle
         setOnClickListener {
             toggleControls()
         }
 
-        // 6. Apply AOT Build-Time Compiled Theme (Zero Runtime Overhead)
+        // 7. Apply AOT Build-Time Compiled Theme (Zero Runtime Overhead)
         applyAotGeneratedTheme()
     }
 
@@ -157,6 +238,97 @@ class ControlLayer @JvmOverloads constructor(
         }
     }
 
+    fun setEnableCustomLayout(enabled: Boolean) {
+        if (isCustomLayoutEnabled == enabled && (enabled == (customLayoutResult != null))) return
+        isCustomLayoutEnabled = enabled
+
+        if (enabled) {
+            topSection.visibility = View.GONE
+            centerSection.visibility = View.GONE
+            bottomSection.visibility = View.GONE
+
+            if (customLayoutResult == null) {
+                val result = com.player.ui.generated.GeneratedPlayerLayout.build(context)
+                customLayoutResult = result
+                val layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+                val insertIndex = indexOfChild(bufferingSpinner).coerceAtLeast(0)
+                addView(result.rootView, insertIndex, layoutParams)
+                setupCustomLayoutBindings(result)
+            }
+            customLayoutResult?.rootView?.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+            updateCustomLayoutPlayState(isPlaying, isEnded)
+        } else {
+            customLayoutResult?.rootView?.visibility = View.GONE
+            topSection.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+            centerSection.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+            bottomSection.visibility = if (controlsVisible) View.VISIBLE else View.GONE
+        }
+        if (width > 0 && height > 0) {
+            layoutSections(width, height)
+        }
+    }
+
+    private fun setupCustomLayoutBindings(result: com.player.ui.layout.NativeLayoutResult) {
+        result.buttons.forEach { btn ->
+            btn.onTap = { _ ->
+                val action = btn.actionIdentifier
+                if (action != null) {
+                    handleCustomAction(action)
+                }
+            }
+        }
+
+        result.scrubbers.forEach { scrubber ->
+            scrubber.onScrubStart = { _ ->
+                cancelAutoHideTimer()
+                coordinator?.startScrubbing() ?: player?.pause()
+            }
+            scrubber.onScrubUpdate = { _, timeSeconds ->
+                coordinator?.scrubTo(timeSeconds)
+            }
+            scrubber.onScrubEnd = { _, timeSeconds ->
+                coordinator?.let {
+                    it.endScrubbing(timeSeconds)
+                } ?: run {
+                    player?.seekTo((timeSeconds * 1000.0).toLong())
+                }
+                if (isPlaying) {
+                    resetAutoHideTimer()
+                }
+            }
+        }
+    }
+
+    private fun handleCustomAction(action: String) {
+        resetAutoHideTimer()
+        when (action) {
+            "player:togglePlay" -> onPlayPauseClicked()
+            "player:rewind15" -> onRewindClicked(centerSection.skipInterval)
+            "player:forward15" -> onForwardClicked(centerSection.skipInterval)
+            "player:fullscreen" -> onFullscreenClicked()
+            "player:back" -> onBackClicked()
+            "player:captions" -> onCaptionsClicked()
+            "player:settings" -> onSettingsClicked()
+        }
+    }
+
+    private fun updateCustomLayoutPlayState(playing: Boolean, isEnded: Boolean) {
+        customLayoutResult?.buttons?.forEach { btn ->
+            if (btn.actionIdentifier == "player:togglePlay") {
+                if (isEnded) {
+                    btn.setIconSource("gobackward", android.R.drawable.ic_menu_rotate)
+                    btn.contentDescription = "Replay"
+                } else if (playing) {
+                    btn.setIconSource("pause.fill", android.R.drawable.ic_media_pause)
+                    btn.contentDescription = "Pause"
+                } else {
+                    btn.setIconSource("play.fill", android.R.drawable.ic_media_play)
+                    btn.contentDescription = "Play"
+                }
+            }
+        }
+    }
+
     fun attachPlayer(exoPlayer: ExoPlayer, playerCoordinator: com.player.core.PlayerStateCoordinator? = null) {
         this.player = exoPlayer
         this.coordinator = playerCoordinator
@@ -170,6 +342,9 @@ class ControlLayer @JvmOverloads constructor(
         this.isPlaying = playing
         this.isEnded = isEnded
         centerSection.setPlaying(playing, isEnded)
+        if (isCustomLayoutEnabled) {
+            updateCustomLayoutPlayState(playing, isEnded)
+        }
         if (playing) {
             startTimeUpdates()
             resetAutoHideTimer()
@@ -287,6 +462,15 @@ class ControlLayer @JvmOverloads constructor(
         bottomSection.setShowFullscreenButton(show)
     }
 
+    fun setVideoTrackSupported(supported: Boolean) {
+        post {
+            unsupportedVideoCard.visibility = if (supported) View.GONE else View.VISIBLE
+            if (!supported) {
+                announceForAccessibility("Video format not supported by OS. Playing audio only.")
+            }
+        }
+    }
+
     fun setCustomIconsJson(jsonString: String?) {
         if (!jsonString.isNullOrEmpty()) {
             try {
@@ -309,6 +493,7 @@ class ControlLayer @JvmOverloads constructor(
             try {
                 val c = Color.parseColor(colorHex)
                 bottomSection.setAccentColor(c)
+                settingsMenu.accentColor = c
             } catch (e: Exception) {}
         }
     }
@@ -369,6 +554,72 @@ class ControlLayer @JvmOverloads constructor(
 
     override fun onSettingsClicked() {
         cancelAutoHideTimer()
+
+        // 1. Playback Speed Submenu Items
+        val speeds = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val speedItems = speeds.map { s ->
+            val title = if (Math.abs(s - 1.0f) < 0.01f) "1.0x (Normal)" else "${s}x"
+            val isSel = Math.abs(currentPlaybackRate - s) < 0.01f
+            MenuItem(
+                id = "speed_$s",
+                title = title,
+                isSelected = isSel,
+                onSelect = {
+                    currentPlaybackRate = s
+                    coordinator?.requestPlaybackRate(s)
+                    onPlaybackRateSelected?.invoke(s)
+                }
+            )
+        }
+
+        // 2. Video Options / Aspect Ratio Submenu Items
+        val aspectOptions = listOf(
+            Pair("contain", "Fit to Screen (Letterbox)"),
+            Pair("cover", "Zoom / Fill (Crop)"),
+            Pair("stretch", "Stretch to Fill")
+        )
+        val videoItems = aspectOptions.map { (mode, title) ->
+            MenuItem(
+                id = mode,
+                title = title,
+                isSelected = currentResizeMode == mode,
+                onSelect = {
+                    currentResizeMode = mode
+                    onResizeModeSelected?.invoke(mode)
+                }
+            )
+        }
+
+        // 3. Root Menu Items
+        val speedSubtitle = if (Math.abs(currentPlaybackRate - 1.0f) < 0.01f) "Normal" else "${currentPlaybackRate}x"
+        val videoSubtitle = when (currentResizeMode) {
+            "cover" -> "Fill"
+            "stretch" -> "Stretch"
+            else -> "Fit"
+        }
+
+        val rootItems = listOf(
+            MenuItem(
+                id = "playback_speed",
+                title = "Playback Speed",
+                subtitle = speedSubtitle,
+                iconRes = R.drawable.ic_speed,
+                subItems = speedItems
+            ),
+            MenuItem(
+                id = "video_options",
+                title = "Video Options",
+                subtitle = videoSubtitle,
+                iconRes = R.drawable.ic_aspect_ratio,
+                subItems = videoItems
+            )
+        )
+
+        settingsMenu.show(this, rootItems, "Settings")
+    }
+
+    fun setShowSettingsButton(show: Boolean) {
+        topSection.setShowSettingsButton(show)
     }
 
     fun setTitle(title: String) {
@@ -408,18 +659,29 @@ class ControlLayer @JvmOverloads constructor(
         cancelAutoHideTimer()
         controlsVisible = true
 
-        topSection.visibility = View.VISIBLE
-        centerSection.visibility = View.VISIBLE
-        bottomSection.visibility = View.VISIBLE
-
-        if (animated) {
-            topSection.animate().alpha(1.0f).setDuration(250).start()
-            centerSection.animate().alpha(1.0f).setDuration(250).start()
-            bottomSection.animate().alpha(1.0f).setDuration(250).start()
+        if (isCustomLayoutEnabled) {
+            customLayoutResult?.rootView?.let { root ->
+                root.visibility = View.VISIBLE
+                if (animated) {
+                    root.animate().alpha(1.0f).setDuration(250).start()
+                } else {
+                    root.alpha = 1.0f
+                }
+            }
         } else {
-            topSection.alpha = 1.0f
-            centerSection.alpha = 1.0f
-            bottomSection.alpha = 1.0f
+            topSection.visibility = View.VISIBLE
+            centerSection.visibility = View.VISIBLE
+            bottomSection.visibility = View.VISIBLE
+
+            if (animated) {
+                topSection.animate().alpha(1.0f).setDuration(250).start()
+                centerSection.animate().alpha(1.0f).setDuration(250).start()
+                bottomSection.animate().alpha(1.0f).setDuration(250).start()
+            } else {
+                topSection.alpha = 1.0f
+                centerSection.alpha = 1.0f
+                bottomSection.alpha = 1.0f
+            }
         }
 
         // Only auto-hide if currently playing
@@ -432,23 +694,36 @@ class ControlLayer @JvmOverloads constructor(
         cancelAutoHideTimer()
         controlsVisible = false
 
-        if (animated) {
-            topSection.animate().alpha(0.0f).setDuration(250).withEndAction {
-                if (!controlsVisible) topSection.visibility = View.GONE
-            }.start()
-            centerSection.animate().alpha(0.0f).setDuration(250).withEndAction {
-                if (!controlsVisible) centerSection.visibility = View.GONE
-            }.start()
-            bottomSection.animate().alpha(0.0f).setDuration(250).withEndAction {
-                if (!controlsVisible) bottomSection.visibility = View.GONE
-            }.start()
+        if (isCustomLayoutEnabled) {
+            customLayoutResult?.rootView?.let { root ->
+                if (animated) {
+                    root.animate().alpha(0.0f).setDuration(250).withEndAction {
+                        if (!controlsVisible) root.visibility = View.GONE
+                    }.start()
+                } else {
+                    root.alpha = 0.0f
+                    root.visibility = View.GONE
+                }
+            }
         } else {
-            topSection.alpha = 0.0f
-            centerSection.alpha = 0.0f
-            bottomSection.alpha = 0.0f
-            topSection.visibility = View.GONE
-            centerSection.visibility = View.GONE
-            bottomSection.visibility = View.GONE
+            if (animated) {
+                topSection.animate().alpha(0.0f).setDuration(250).withEndAction {
+                    if (!controlsVisible) topSection.visibility = View.GONE
+                }.start()
+                centerSection.animate().alpha(0.0f).setDuration(250).withEndAction {
+                    if (!controlsVisible) centerSection.visibility = View.GONE
+                }.start()
+                bottomSection.animate().alpha(0.0f).setDuration(250).withEndAction {
+                    if (!controlsVisible) bottomSection.visibility = View.GONE
+                }.start()
+            } else {
+                topSection.alpha = 0.0f
+                centerSection.alpha = 0.0f
+                bottomSection.alpha = 0.0f
+                topSection.visibility = View.GONE
+                centerSection.visibility = View.GONE
+                bottomSection.visibility = View.GONE
+            }
         }
     }
 
@@ -486,22 +761,35 @@ class ControlLayer @JvmOverloads constructor(
     private fun layoutSections(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
 
-        // 1. Top Section
-        val topH = topSection.measuredHeight
-        topSection.layout(0, safeAreaTopInset, width, safeAreaTopInset + topH)
+        if (isCustomLayoutEnabled) {
+            customLayoutResult?.rootView?.let { root ->
+                val safeHeight = (height - safeAreaTopInset - safeAreaBottomInset).coerceAtLeast(0)
+                root.measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(safeHeight, MeasureSpec.EXACTLY)
+                )
+                root.layout(0, safeAreaTopInset, width, safeAreaTopInset + safeHeight)
+            }
+        } else {
+            // 1. Top Section
+            val topH = topSection.measuredHeight
+            topSection.layout(0, safeAreaTopInset, width, safeAreaTopInset + topH)
 
-        // 2. Bottom Section
-        val bottomH = bottomSection.measuredHeight
-        bottomSection.layout(0, height - safeAreaBottomInset - bottomH, width, height - safeAreaBottomInset)
+            // 2. Bottom Section
+            val bottomH = bottomSection.measuredHeight
+            bottomSection.layout(0, height - safeAreaBottomInset - bottomH, width, height - safeAreaBottomInset)
 
-        // 3. Center Section & Buffering Spinner centered within safe viewing area
+            // 3. Center Section
+            val availHeight = (height - safeAreaTopInset - safeAreaBottomInset).coerceAtLeast(0)
+            val centerY = safeAreaTopInset + availHeight / 2
+            val centerH = centerSection.measuredHeight
+            val centerTop = centerY - centerH / 2
+            centerSection.layout(0, centerTop, width, centerTop + centerH)
+        }
+
+        // Buffering Spinner centered within safe viewing area
         val availHeight = (height - safeAreaTopInset - safeAreaBottomInset).coerceAtLeast(0)
         val centerY = safeAreaTopInset + availHeight / 2
-
-        val centerH = centerSection.measuredHeight
-        val centerTop = centerY - centerH / 2
-        centerSection.layout(0, centerTop, width, centerTop + centerH)
-
         val spinnerW = bufferingSpinner.measuredWidth
         val spinnerH = bufferingSpinner.measuredHeight
         val spinnerLeft = (width - spinnerW) / 2

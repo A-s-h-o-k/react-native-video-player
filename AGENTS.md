@@ -2,6 +2,8 @@
 1. **Explicit Permission Required**: Never create, modify, or delete any files, or run mutating commands, without explicit prior confirmation and approval from the user.
 2. **Consult First**: Always present findings, proposed diffs/plans, and design trade-offs first. Wait for the user's explicit decision before taking any action.
 3. **Subagent & Session Continuity**: This rule applies strictly across all interactions, spawned subagents, and future chat sessions within this workspace.
+4. **Section Layout & Positioning Invariance**: Never alter, adjust, refactor, or displace the layout, coordinate positioning, constraints, margins, paddings, anchors, or safe-area insets of any controls, buttons, views, overlays, or sections (including `TopSection`, `CenterSection`, `BottomSection`, `ControlLayer`, and Menu overlays) without explicit prior confirmation and approval from the user. All visual layout and positioning must remain strictly invariant unless the user explicitly requests layout changes.
+5. **ControlLayer & Video Renderer Alignment Invariance**: The `ControlLayer` (controls overlay) and the native video renderer surface (`AVPlayerLayer` on iOS, `PlayerView` / `SurfaceView` on Android) must always attach at the exact same origin point and share identical coordinate bounds and safe-area adjustments. Never detach, offset, or independently inset one without the other. In both safe-area and full-bleed modes, the control layer and the video renderer must remain strictly aligned to the exact same frame.
 
 # Core Architectural & Engineering Principles
 
@@ -43,3 +45,12 @@
     - Always check [TASK_STATUS.md](file:///Users/ashokammineni/video-player/new_2/Player/TASK_STATUS.md) first before beginning any work to understand active tasks and current status.
     - Whenever an agent begins a task, it must set the active task to `[IN PROGRESS]` in [TASK_STATUS.md](file:///Users/ashokammineni/video-player/new_2/Player/TASK_STATUS.md).
     - Whenever any task or action is completed, immediately mark it `[COMPLETED]` in [TASK_STATUS.md](file:///Users/ashokammineni/video-player/new_2/Player/TASK_STATUS.md) and synchronize all relevant architecture documentation ([ARCHITECTURE.md](file:///Users/ashokammineni/video-player/new_2/Player/ARCHITECTURE.md), [quick-ref.md](file:///Users/ashokammineni/video-player/new_2/Player/quick-ref.md), and component specs) as mandated by the project documentation map. The documentation and task status must always remain synchronized with the active codebase.
+
+12. **Mandatory Test-Driven Parity & Regression Prevention**:
+    - Whenever any new feature, component, API, prop, layout, or state machine logic is added, modified, or refactored, corresponding automated tests **MUST** be added or updated in the exact same changeset.
+    - Test parity must strictly enforce:
+      - **UI Visibility & Auto-Hide Lifecycle**: Automated verification of initial mount visibility, tap-to-show/hide, 5000ms auto-hide timing, and the three inviolable immunities (Pause Immunity, Scrub Immunity, and Menu Immunity).
+      - **Layout & Section Alignment Invariance (Rule 4 & 5)**: Automated assertions verifying coordinate positioning, AutoLayout/FrameLayout safe-area bounds, and exact coordinate bounds alignment between `ControlLayer` and the native video renderer surface.
+      - **C++ Core & Platform Engine Logic**: Headless C++ thread safety and deterministic state transitions under AddressSanitizer (ASan).
+    - Code submitted without automated test parity is strictly forbidden and must fail CI quality gates.
+

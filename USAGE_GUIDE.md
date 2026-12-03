@@ -49,40 +49,108 @@ const styles = StyleSheet.create({
 
 All props are passed directly to `<VideoPlayer />` in JSX:
 
-| Prop | Type | Default | Required | Description |
-| :--- | :--- | :---: | :---: | :--- |
-| **`videoUrl`** | `string` | — | **Yes** | The remote HTTP/HTTPS video stream (HLS `.m3u8`, MP4, WebM, DASH) or local file URI. |
-| **`title`** | `string` | `""` | No | Video title displayed in the top navigation bar (`TopSection`). Updates dynamically without restarting playback. |
-| **`play`** | `boolean` | `false` | No | Controls playback state (`true` = playing, `false` = paused). Updates trigger the shared C++ `requestPlay()` or `requestPause()`. |
-| **`seekTo`** | `number` | — | No | Direct seek target timestamp in seconds (e.g. `seekTo={120}` seeks directly to 2 minutes). |
-| **`style`** | `StyleProp<ViewStyle>` | `{ width: '100%', height: '100%' }` | No | Container styling. Use for sizing (width, height, aspect ratio), positioning, and borders. |
-| **`iconSize`** | `number` | `48` | No | Custom base dimension for control button icons. |
-| **`headers`** | `Record<string, string>` | — | No | Custom HTTP request headers (e.g. `Authorization: "Bearer ..."`), automatically attached to manifest and chunk requests. |
-| **`drm`** | `DrmOptions` | — | No | Hardware DRM configuration for Apple FairPlay Streaming (iOS/tvOS) or Google Widevine Modular (Android/Fire TV). |
-| **`readFromJson`** | `boolean` | `false` | No | Auto-load theme, icons, and behavior directly from the bundled `default-player-config.json` with zero runtime latency. |
-| **`config`** | `PlayerConfig` | — | No | Declarative JSON design tokens object configuring `theme`, `icons`, and `behavior`. |
-| **`icons`** | `PlayerIcons` | — | No | Complete icon replacement map (local assets, SF Symbols, drawables, or remote URLs) for play, pause, replay, rewind, forward, fullscreen, and slider thumb notch. |
-| **`accentColor`** | `string` | `"#FFFFFF"` | No | Custom brand color for the scrubber slider notch (thumb) and active timeline progress track. |
-| **`trackColor`** | `string` | `rgba(...)` | No | Background timeline track color. |
-| **`bufferColor`** | `string` | `rgba(...)` | No | Buffered video chunks progress bar color. |
-| **`skipInterval`** | `number` | `15` | No | Seek step interval in seconds for rewind and forward buttons (e.g. `10` or `30`). |
-| **`autoHideTimeout`**| `number` | `5000` | No | Inactivity auto-hide delay in milliseconds (0 = always visible). |
-| **`controls`** | `boolean` | `true` | No | Whether to render the native control overlay. Set `false` for headless playback. |
+<!-- AUTO-GENERATED-PROPS-START -->
+
+| Prop | Type | Default | Category | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `videoUrl` **(required)** | `string` | `—` | `media` | Media URL (HLS .m3u8, MP4, DASH .mpd, or local file) |
+| `title` | `string` | `—` | `media` | Video title displayed in the top navigation overlay |
+| `play` | `boolean` | `false` | `playback` | Declarative playback state (true = playing, false = paused) |
+| `muted` | `boolean` | `false` | `playback` | Whether the audio is muted |
+| `volume` | `number` | `1.0` | `playback` | Audio playback volume from 0.0 (silent) to 1.0 (full) |
+| `loop` | `boolean` | `false` | `playback` | Whether the video loops continuously when reaching the end |
+| `poster` | `string` | `—` | `media` | Custom poster / cover image URL displayed before playback starts |
+| `resizeMode` | `'contain' \| 'cover' \| 'stretch'` | `—` | `layout` | Scaling mode for the video surface ('contain', 'cover', 'stretch') |
+| `aspectRatio` | `number \| string` | `—` | `layout` | Target aspect ratio override (e.g. 16/9, '16:9', or 1.777) |
+| `seekTo` | `number` | `—` | `playback` | Seek playhead to specific second timestamp |
+| `iconSize` | `number` | `—` | `layout` | Icon dimension base size in points/dp |
+| `headers` | `Record<string, string>` | `—` | `media` | Custom HTTP request headers for playlist manifest and segment chunk fetching |
+| `drm` | `DrmOptions` | `—` | `media` | Hardware DRM configuration (FairPlay / Widevine) |
+| `fullscreen` | `boolean` | `false` | `other` | Controlled native fullscreen toggle |
+| `showFullscreenButton` | `boolean` | `false` | `visibility` | Whether to render the fullscreen toggle button in BottomSection |
+| `autoAdjustSafeArea` | `boolean` | `true` | `layout` | Smart safe area cutout clearance |
+| `readFromJson` | `boolean` | `false` | `theming` | Whether to auto-load configuration from the bundled default-player-config.json |
+| `config` | `PlayerConfig` | `—` | `theming` | Declarative JSON design tokens / theme configuration object |
+| `icons` | `PlayerIcons` | `—` | `theming` | Complete icon replacement map (local assets, SF Symbols, drawables, or remote URLs) |
+| `accentColor` | `string` | `—` | `theming` | Brand accent color for scrubber notch (thumb) and active progress track |
+| `trackColor` | `string` | `—` | `theming` | Background timeline track color |
+| `bufferColor` | `string` | `—` | `theming` | Buffered chunks progress bar color |
+| `skipInterval` | `number` | `15` | `other` | Seek step interval in seconds for rewind and forward buttons |
+| `showRewindButton` | `boolean` | `true` | `visibility` | Whether to display the rewind button in CenterSection |
+| `showForwardButton` | `boolean` | `true` | `visibility` | Whether to display the fast forward button in CenterSection |
+| `showPlayPauseButton` | `boolean` | `true` | `visibility` | Whether to display the center play/pause button |
+| `showSettingsButton` | `boolean` | `true` | `visibility` | Whether to display the settings gear button in TopSection |
+| `autoHideTimeout` | `number` | `5000, 0 = always visible` | `other` | Controls overlay auto-hide inactivity timeout in milliseconds |
+| `controls` | `boolean` | `true` | `visibility` | Whether to display the native control overlay . Set false for headless/custom JSX overlays. |
+| `enableCustomLayout` | `boolean` | `false` | `other` | Whether to enable the AOT-compiled custom native layout instead of the default turnkey sections |
+| `onFullscreenChange` | `(event: { nativeEvent: { isFullscreen: boolean } }) => void` | `—` | `events` | Fired when native fullscreen state changes |
+| `onScriptLoaded` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired when media metadata is parsed and first frame decodes |
+| `onScriptLoading` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired during initial buffer load |
+| `onScriptError` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired if component fails to instantiate |
+| `onError` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired on playback error (network stall, decoding failure, DRM rejection) |
+| `onPlay` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired when playback transitions to Playing |
+| `onPause` | `(event: { nativeEvent: { result: 'success' \| 'error' } }) => void` | `—` | `events` | Fired when playback transitions to Paused |
+| `onProgress` | `(event: { nativeEvent: VideoProgressEvent }) => void` | `—` | `events` | Fired periodically during playback with timing and buffer stats |
+| `onLoad` | `(event: { nativeEvent: VideoLoadEvent }) => void` | `—` | `events` | Fired when media is loaded with duration and natural video dimensions |
+| `onVideoError` | `(event: { nativeEvent: VideoErrorEvent }) => void` | `—` | `events` | Fired on video playback error |
+| `onBuffer` | `(event: { nativeEvent: VideoBufferEvent }) => void` | `—` | `events` | Fired when buffering state changes |
+| `onEnd` | `(event: { nativeEvent: null }) => void` | `—` | `events` | Fired when video reaches the end |
+| `onPlaybackRateChange` | `(event: { nativeEvent: VideoPlaybackRateChangeEvent }) => void` | `—` | `events` | Fired when playback rate is changed |
+| `onUnsupportedVideo` | `(event: { nativeEvent: UnsupportedVideoEvent }) => void` | `—` | `events` | Fired when video format/codec is not supported by the OS (audio-only fallback) |
+
+<!-- AUTO-GENERATED-PROPS-END -->
 
 ---
 
 ## 3. Event Callbacks Reference Table
 
-All events emit standard React Native bubbling events containing `{ nativeEvent: { result: 'success' | 'error' } }`:
+Each event delivers a typed `nativeEvent` payload via React Native Fabric bubbling/direct event dispatch:
 
 | Callback Prop | Trigger Timing | Use Case |
 | :--- | :--- | :--- |
-| **`onScriptLoaded`** | Fired when the video manifest and metadata are parsed, and the first frame is decoded into memory. | Hide initial loading skeletons; enable custom external control buttons. |
+| **`onLoad`** | Fired once per media source when ready to play with `{ duration, naturalSize: { width, height } }`. | Hide loading skeletons, read video aspect dimensions, and initialize telemetry. |
+| **`onProgress`** | Fired periodically (~4Hz / 250ms) during playback with `{ currentTime, duration, playableDuration }`. | Track watch progress, resume bookmarks, and external progress displays. |
+| **`onBuffer`** | Fired when buffering transitions (`{ isBuffering: true \| false }`). | Show or hide custom network stall indicators in headless mode. |
+| **`onEnd`** | Fired once when playback completes without `loop={true}`. | Advance to the next episode or show an end-of-playback card. |
+| **`onFullscreenChange`** | Fired when native fullscreen transitions (`{ isFullscreen: boolean }`). | Synchronize React state with native fullscreen orientation transitions. |
+| **`onScriptLoaded`** | Fired when the video manifest and metadata are parsed (`{ result: 'success' \| 'error' }`). | Initial script/manifest ready lifecycle notification. |
 | **`onPlay`** | Fired when playback transitions into the active `Playing` state and frames render. | Start watch-time telemetry; pause background audio feeds. |
 | **`onPause`** | Fired when playback transitions to `Paused`. | Track user pause analytics; pause telemetry timers. |
 | **`onError`** | Fired when an unrecoverable network stall, invalid media URL, or decoder failure occurs. | Render a fallback error UI or trigger an automated retry. |
+| **`onVideoError`** | Fired on video playback/decoding/DRM error with numerical `code` and descriptive `message` (`1001` unsupported codec, `2002` DRM error). | Log error diagnostics, switch to audio-only UI, or display custom banner. |
+| **`onUnsupportedVideo`** | Fired when the media container contains video tracks, but the host operating system cannot decode the codec (e.g. `hev1` on iOS). | Display warning pill, fall back to transcoding proxy, or notify user of audio-only playback. |
+| **`onPlaybackRateChange`** | Fired when the user selects a new playback speed from the settings menu (`{ rate }`). | Persist user playback speed preferences across sessions; update analytics. |
 | **`onScriptLoading`** | Fired during initial media buffer acquisition. | Display pre-buffering animations or loaders. |
 | **`onScriptError`** | Fired if the underlying native component fails to instantiate. | Fallback telemetry logging. |
+
+---
+
+## Supported Formats & Codecs (Current Configuration)
+
+By default (`v1.0.0`), `<VideoPlayer />` delegates all demuxing and decoding directly to **OS-native playback engines** (`AVPlayer` on iOS/tvOS `15.1+`, and `Media3 ExoPlayer 1.8.0` on Android `minSdkVersion 24+`) to keep app binary sizes minimal.
+
+### Streaming Protocols & Containers
+
+| Format / Protocol | Android (`Media3 1.8.0`) | iOS / tvOS (`AVPlayer`) | Cross-Platform Safe? |
+| :--- | :--- | :--- | :--- |
+| **HLS (`.m3u8` — TS & fMP4)** | Supported (`media3-exoplayer-hls`) | Supported natively | **Yes** |
+| **MP4 / fMP4 / MOV / M4A** | Supported | Supported | **Yes** |
+| **DASH (`.mpd`)** | Supported (`media3-exoplayer-dash`) | Not natively supported | Android only |
+| **WebM / Matroska (`.webm` / `.mkv`)** | Supported (Media3 extractors) | Not reliably supported | Android only |
+| **Progressive HTTP / `file://`** | Supported | Supported | **Yes** (with supported codec) |
+
+### Video, Audio, Subtitles & DRM
+
+* **Video Codecs:**
+  * **H.264 / AVC:** Universal support across both platforms (safest cross-platform baseline).
+  * **H.265 / HEVC:** Broad hardware support on modern Android and iOS (`15.1+`) in MP4/fMP4/HLS.
+  * **AV1:** Supported on modern Android devices with OS/hardware AV1 decoders (Android 10+) and on Apple silicon with hardware AV1 decode (`A17 Pro` / `M3`+ / newer Apple TV 4K in MP4/fMP4/HLS). Older devices without OS AV1 support fire `onUnsupportedVideo` (`code: 1001`).
+  * **VP8 / VP9:** Reliably supported on Android (`Media3` / `MediaCodec`); not dependable across general iOS `AVPlayer` pipelines.
+* **Audio Codecs:** **AAC** (`AAC-LC`, `HE-AAC`), **MP3**, **FLAC**, **PCM/WAV** (cross-platform safe); **Opus / Vorbis** on Android WebM/MKV/Ogg; device-dependent **AC-3 / E-AC-3**.
+* **Subtitles & Timed Metadata:** **WebVTT**, **CEA-608/708**, **TTML** (plus **SRT/SSA/ASS** on Android) via `SubtitleManager`, and **ID3** timed metadata (**SCTE-35** also on Android).
+* **DRM:** **Widevine L1/L3** on Android (`NetworkAuthManager.kt`) and **FairPlay Streaming** on iOS/tvOS (`NetworkAuthManager.mm`). HTTPS `licenseServerUrl` endpoints are enforced on both platforms.
+
+> **Planned Future Support (Optional Software Codecs):** Opt-in build-time decoder extensions (e.g., Android Media3 extension renderers and iOS pluggable fallback engines such as `dav1d` or BSD/LGPL decoders) are planned for a future release; see [pluggable_codecs_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/pluggable_codecs_arch.md).
 
 ---
 
@@ -253,13 +321,13 @@ export function ProtectedStreamPlayer() {
           isIOS
             ? {
                 type: "fairplay",
-                licenseUrl: "https://fps.example.com/get-ckc",
+                licenseServerUrl: "https://fps.example.com/get-ckc",
                 certificateUrl: "https://fps.example.com/app_cert.cer",
                 headers: { "X-FairPlay-Key": "fps_secret" },
               }
             : {
                 type: "widevine",
-                licenseUrl: "https://wv.example.com/get-license",
+                licenseServerUrl: "https://wv.example.com/get-license",
                 multiSession: true,
                 headers: { "X-Widevine-Key": "wv_secret" },
               }
@@ -272,6 +340,46 @@ export function ProtectedStreamPlayer() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
   player: { width: '100%', height: 260 },
+});
+```
+
+---
+
+### Recipe 6: Imperative Controls via `VideoPlayerRef`
+You can control playback, audio, and fullscreen imperatively using a `ref` handle without triggering parent component re-renders:
+
+```tsx
+import React, { useRef } from 'react';
+import { View, Button, StyleSheet } from 'react-native';
+import { VideoPlayer, VideoPlayerRef } from './src';
+
+export function ImperativePlayer() {
+  const playerRef = useRef<VideoPlayerRef>(null);
+
+  return (
+    <View style={styles.container}>
+      <VideoPlayer
+        ref={playerRef}
+        videoUrl="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+        style={styles.player}
+      />
+      <View style={styles.buttonRow}>
+        <Button title="Play" onPress={() => playerRef.current?.play()} />
+        <Button title="Pause" onPress={() => playerRef.current?.pause()} />
+        <Button title="Jump 30s" onPress={() => playerRef.current?.seekTo(30)} />
+        <Button title="Mute" onPress={() => playerRef.current?.setMuted(true)} />
+        <Button title="Unmute" onPress={() => playerRef.current?.setMuted(false)} />
+        <Button title="Vol 50%" onPress={() => playerRef.current?.setVolume(0.5)} />
+        <Button title="Fullscreen" onPress={() => playerRef.current?.toggleFullscreen()} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000', padding: 16 },
+  player: { width: '100%', height: 260 },
+  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
 });
 ```
 
@@ -371,6 +479,112 @@ For maximum performance ($0\text{ms}$ runtime overhead), bake your design tokens
 
 ---
 
+### Recipe 9: Compound Headless Components (Code-First Custom Layouts)
+
+Compose custom layouts using `<VideoPlayer />`'s static compound primitives and slots:
+
+```tsx
+import React from 'react';
+import { StyleSheet, View } from 'react-native';
+import { VideoPlayer } from './src';
+
+export function CustomCompoundPlayer() {
+  return (
+    <VideoPlayer
+      videoUrl="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+      title="Custom Headless UI"
+      style={styles.player}
+    >
+      <VideoPlayer.Overlay>
+        {/* Top Header */}
+        <VideoPlayer.Row style={styles.topRow}>
+          <VideoPlayer.BackButton />
+          <VideoPlayer.Title />
+          <VideoPlayer.Spacer />
+          <VideoPlayer.LiveBadge />
+        </VideoPlayer.Row>
+
+        {/* Center Primary Playback */}
+        <VideoPlayer.Center>
+          <VideoPlayer.Row style={styles.centerRow}>
+            <VideoPlayer.RewindButton interval={10} />
+            <VideoPlayer.PlayPauseButton size="large" />
+            <VideoPlayer.ForwardButton interval={10} />
+          </VideoPlayer.Row>
+        </VideoPlayer.Center>
+
+        {/* Bottom Timeline */}
+        <VideoPlayer.Row style={styles.bottomRow}>
+          <VideoPlayer.CurrentTime />
+          <VideoPlayer.Scrubber style={styles.scrubber} accentColor="#E50914" />
+          <VideoPlayer.Duration />
+          <VideoPlayer.FullscreenButton />
+        </VideoPlayer.Row>
+      </VideoPlayer.Overlay>
+    </VideoPlayer>
+  );
+}
+
+const styles = StyleSheet.create({
+  player: { width: '100%', height: 260 },
+  topRow: { padding: 16, alignItems: 'center', gap: 12 },
+  centerRow: { alignItems: 'center', gap: 24 },
+  bottomRow: { padding: 16, alignItems: 'center', gap: 12 },
+  scrubber: { flex: 1 },
+});
+```
+
+---
+
+### Recipe 10: Server-Driven UI (SDUI) Declarative Layouts
+
+Pass a dynamic JSON layout schema or remote `layoutUrl` to render remote over-the-air UIs:
+
+```tsx
+import React from 'react';
+import { VideoPlayer, LayoutNode } from './src';
+
+const tiktokLayout: LayoutNode = {
+  type: 'PlayerOverlay',
+  props: { autoHide: false },
+  children: [
+    {
+      type: 'Column',
+      style: { position: 'absolute', right: 16, bottom: 80, gap: 18, alignItems: 'center' },
+      children: [
+        { type: 'CustomButton', props: { icon: '❤️', label: '14.2k' }, action: { type: 'custom:event', payload: { id: 'like' } } },
+        { type: 'CustomButton', props: { icon: '💬', label: '348' }, action: { type: 'custom:event', payload: { id: 'comment' } } },
+        { type: 'CustomButton', props: { icon: '↗️', label: 'Share' }, action: { type: 'custom:event', payload: { id: 'share' } } },
+      ],
+    },
+    {
+      type: 'Center',
+      visibleIf: 'playback.isPlaying == false',
+      children: [{ type: 'PlayPauseButton', props: { size: 64 } }],
+    },
+    {
+      type: 'Scrubber',
+      style: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3 },
+      props: { accentColor: '#FFFFFF', trackColor: 'rgba(255,255,255,0.2)' },
+    },
+  ],
+};
+
+export function SDUIPlayer() {
+  return (
+    <VideoPlayer
+      videoUrl="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+      layout={tiktokLayout}
+      onAction={(actionId, payload) => {
+        console.log('SDUI Action triggered:', actionId, payload);
+      }}
+    />
+  );
+}
+```
+
+---
+
 ## 5. Built-In Native Behaviors (Zero Configuration Required)
 
 When you render `<VideoPlayer />`, the following high-performance native features operate automatically:
@@ -400,13 +614,13 @@ Exported from `src/index.tsx`:
 ```typescript
 import { ViewProps, StyleProp, ViewStyle } from 'react-native';
 
-export type DrmType = 'widevine' | 'fairplay' | 'clearkey';
+export type DrmType = 'fairplay' | 'widevine';
 
 export interface DrmOptions {
-  type: DrmType;
-  licenseUrl: string;
-  headers?: Record<string, string>;
+  type?: DrmType;
+  licenseServerUrl: string;
   certificateUrl?: string; // FairPlay Application Certificate (.cer)
+  headers?: Record<string, string>;
   multiSession?: boolean;
 }
 
@@ -429,7 +643,7 @@ export interface VideoPlayerProps extends ViewProps {
   /** Custom HTTP request headers for manifest and media chunk fetching */
   headers?: Record<string, string>;
 
-  /** Hardware DRM configuration (FairPlay / Widevine / ClearKey) */
+  /** Hardware DRM configuration (FairPlay / Widevine) */
   drm?: DrmOptions;
   
   /** Visual container style */
@@ -440,6 +654,8 @@ export interface VideoPlayerProps extends ViewProps {
   onScriptLoading?: (event: { nativeEvent: { result: 'success' | 'error' } }) => void;
   onScriptError?: (event: { nativeEvent: { result: 'success' | 'error' } }) => void;
   onError?: (event: { nativeEvent: { result: 'success' | 'error' } }) => void;
+  onVideoError?: (event: { nativeEvent: { code: number; message: string } }) => void;
+  onUnsupportedVideo?: (event: { nativeEvent: { hasVideo: boolean; isVideoSupported: boolean; reason: string } }) => void;
   onPlay?: (event: { nativeEvent: { result: 'success' | 'error' } }) => void;
   onPause?: (event: { nativeEvent: { result: 'success' | 'error' } }) => void;
 }

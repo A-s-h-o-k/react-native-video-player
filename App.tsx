@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   StatusBar,
   StyleSheet,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { VideoPlayer, PlayerConfig } from './src';
+import { VideoPlayer, VideoPlayerRef, PlayerConfig } from './src';
 
 const customRedTheme: PlayerConfig = {
   theme: {
@@ -25,8 +25,12 @@ const customRedTheme: PlayerConfig = {
 };
 
 function App(): React.JSX.Element {
+  const playerRef = useRef<VideoPlayerRef>(null);
   const [autoAdjust, setAutoAdjust] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1.0);
+  const [isLooping, setIsLooping] = useState(false);
   const [isMounted, setIsMounted] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [themeMode, setThemeMode] = useState<'default' | 'bundledJson' | 'customRed'>('default');
@@ -46,10 +50,14 @@ function App(): React.JSX.Element {
         <View style={styles.videoWrapper}>
           {isMounted && (
             <VideoPlayer
-              videoUrl="https://lorem.video/720p"
-              title="Big Buck Bunny (v1.0.0)"
+              ref={playerRef}
+              videoUrl="https://cdn.serc.carleton.edu/files_large/clean/community/4925027443971158274.mp4.mp4"
+              title="Big Buck Bunny (Enhanced)"
               style={styles.player}
               play={isPlaying}
+              muted={isMuted}
+              volume={volume}
+              loop={isLooping}
               showFullscreenButton={true}
               autoAdjustSafeArea={true}
               readFromJson={themeMode === 'bundledJson'}
@@ -63,6 +71,15 @@ function App(): React.JSX.Element {
               onError={(e) => {
                 console.error('[VideoPlayer] Playback error:', e.nativeEvent.result);
               }}
+              onUnsupportedVideo={(e) => {
+                if (!e.nativeEvent.isVideoSupported) {
+                  console.warn('[VideoPlayer] Video format unsupported by OS:', e.nativeEvent.reason);
+                }
+              }}
+              onVideoError={(e) => {
+                console.warn('[VideoPlayer] Video error:', e.nativeEvent.code, e.nativeEvent.message);
+              }}
+              enableCustomLayout={true}
             />
           )}
         </View>
@@ -71,6 +88,9 @@ function App(): React.JSX.Element {
           <Text style={styles.panelTitle}>Video Player v1.0.0 Demo</Text>
           <Text style={styles.statusText}>
             Status: {isMounted ? (isPlaying ? 'Playing' : 'Paused') : 'Stopped'} | Fullscreen: {isFullscreen ? 'Yes' : 'No'}
+          </Text>
+          <Text style={styles.statusText}>
+            Audio: {isMuted ? 'Muted' : `Vol ${(volume * 100).toFixed(0)}%`} | Loop: {isLooping ? 'ON' : 'OFF'}
           </Text>
           <Text style={styles.themeInfoText}>
             Theme: {themeMode === 'default' ? 'Standard Props' : themeMode === 'bundledJson' ? 'Bundled default-player-config.json' : 'Custom Red JSON (Netflix style, 10s skip)'}
@@ -88,12 +108,68 @@ function App(): React.JSX.Element {
             </TouchableOpacity>
 
             <TouchableOpacity
-              onPress={() => setIsPlaying((prev) => !prev)}
+              onPress={() => {
+                if (isPlaying) {
+                  playerRef.current?.pause();
+                  setIsPlaying(false);
+                } else {
+                  playerRef.current?.play();
+                  setIsPlaying(true);
+                }
+              }}
               style={[styles.button, styles.actionButton]}
               activeOpacity={0.8}
             >
               <Text style={styles.buttonText}>
-                {isPlaying ? 'Pause' : 'Play'}
+                {isPlaying ? 'Pause (Ref)' : 'Play (Ref)'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                const nextMuted = !isMuted;
+                setIsMuted(nextMuted);
+                playerRef.current?.setMuted(nextMuted);
+              }}
+              style={[styles.button, isMuted ? styles.warnButton : styles.actionButton]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>
+                {isMuted ? 'Unmute (Ref)' : 'Mute (Ref)'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                const nextVol = volume === 1.0 ? 0.4 : 1.0;
+                setVolume(nextVol);
+                playerRef.current?.setVolume(nextVol);
+              }}
+              style={[styles.button, styles.actionButton]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>
+                Vol: {(volume * 100).toFixed(0)}%
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setIsLooping((prev) => !prev)}
+              style={[styles.button, isLooping ? styles.successButton : styles.actionButton]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>
+                Loop: {isLooping ? 'ON' : 'OFF'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => playerRef.current?.seekTo(30)}
+              style={[styles.button, styles.actionButton]}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.buttonText}>
+                Seek 30s (Ref)
               </Text>
             </TouchableOpacity>
 
@@ -134,7 +210,7 @@ const styles = StyleSheet.create({
   },
   videoWrapper: {
     width: '100%',
-    height: 300,
+    height: 400,
     backgroundColor: '#000000',
   },
   player: {
@@ -181,6 +257,9 @@ const styles = StyleSheet.create({
   },
   themeButton: {
     backgroundColor: '#8B5CF6',
+  },
+  warnButton: {
+    backgroundColor: '#D97706',
   },
   actionButton: {
     backgroundColor: '#4B5563',

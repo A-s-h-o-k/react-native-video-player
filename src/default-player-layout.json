@@ -1,0 +1,159 @@
+{
+  "$schema": "https://player.antigravity.dev/schemas/layout-v1.json",
+  "version": "1.0",
+  "name": "DefaultNativePlayerLayout",
+  "theme": {
+    "accentColor": "#E50914",
+    "trackColor": "rgba(255, 255, 255, 0.25)",
+    "bufferColor": "rgba(255, 255, 255, 0.45)",
+    "controlBackgroundColor": "rgba(0, 0, 0, 0.55)",
+    "textColor": "#FFFFFF",
+    "cornerRadius": 8.0,
+    "pressScale": 0.92,
+    "focusScale": 1.15
+  },
+  "root": {
+    "type": "column",
+    "id": "root_column",
+    "style": {
+      "padding": [
+        16,
+        16,
+        16,
+        16
+      ],
+      "spacing": 8
+    },
+    "children": [
+      {
+        "type": "row",
+        "id": "top_bar",
+        "style": {
+          "spacing": 12,
+          "alignment": "center"
+        },
+        "children": [
+          {
+            "type": "spacer",
+            "id": "top_spacer"
+          },
+          {
+            "type": "button",
+            "id": "btn_captions",
+            "action": "player:captions",
+            "icon": "captions.bubble",
+            "fallbackRes": "ic_settings",
+            "size": "small",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Subtitles and audio"
+            }
+          },
+          {
+            "type": "button",
+            "id": "btn_settings",
+            "action": "player:settings",
+            "icon": "gearshape",
+            "fallbackRes": "ic_settings",
+            "size": "small",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Playback settings"
+            }
+          }
+        ]
+      },
+      {
+        "type": "spacer",
+        "id": "center_spacer_top"
+      },
+      {
+        "type": "center_cluster",
+        "id": "center_controls",
+        "style": {
+          "spacing": 32,
+          "alignment": "center"
+        },
+        "children": [
+          {
+            "type": "button",
+            "id": "btn_rewind",
+            "action": "player:rewind15",
+            "icon": "gobackward.15",
+            "fallbackRes": "ic_replay",
+            "size": "medium",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Rewind 15 seconds"
+            }
+          },
+          {
+            "type": "button",
+            "id": "btn_play_pause",
+            "action": "player:togglePlay",
+            "icon": "play.fill",
+            "fallbackRes": "ic_replay",
+            "size": "large",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Play or pause video"
+            }
+          },
+          {
+            "type": "button",
+            "id": "btn_forward",
+            "action": "player:forward15",
+            "icon": "goforward.15",
+            "fallbackRes": "ic_replay",
+            "size": "medium",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Forward 15 seconds"
+            }
+          }
+        ]
+      },
+      {
+        "type": "spacer",
+        "id": "center_spacer_bottom"
+      },
+      {
+        "type": "row",
+        "id": "bottom_bar",
+        "style": {
+          "spacing": 12,
+          "alignment": "center"
+        },
+        "children": [
+          {
+            "type": "time_label",
+            "id": "label_current_time",
+            "mode": "elapsed",
+            "tapToToggle": true
+          },
+          {
+            "type": "scrubber",
+            "id": "timeline_scrubber"
+          },
+          {
+            "type": "time_label",
+            "id": "label_duration",
+            "mode": "duration"
+          },
+          {
+            "type": "button",
+            "id": "btn_fullscreen",
+            "action": "player:fullscreen",
+            "icon": "arrow.up.left.and.arrow.down.right",
+            "fallbackRes": "ic_aspect_ratio",
+            "size": "small",
+            "style": "clear",
+            "accessibility": {
+              "label": "Toggle fullscreen"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

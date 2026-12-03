@@ -6,8 +6,10 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.util.AttributeSet
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaMetadata
@@ -17,6 +19,7 @@ import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.events.RCTEventEmitter
 import com.player.audio.AudioFocusManager
+import com.player.core.PlaybackEventTracker
 import com.player.core.PlaybackState
 import com.player.core.PlayerEngineBridge
 import com.player.core.PlayerStateCoordinator
@@ -24,7 +27,6 @@ import com.player.core.PlayerStateObserver
 import com.player.media.MediaSessionManager
 import com.player.metadata.MediaMetadataResolver
 import com.player.network.DrmConfig
-import com.player.network.DrmType
 import com.player.subtitles.SubtitleListener
 import com.player.subtitles.SubtitleManager
 import com.player.subtitles.SubtitleTrack
@@ -53,19 +55,36 @@ class ReactVideoPlayer : FrameLayout {
     private val thumbnailProvider by lazy { ThumbnailProvider(context) }
     private var isReleased: Boolean = false
     private var savedPosition: Long = 0L
-    private var hasEmittedLoad: Boolean = false
+    private val eventTracker = PlaybackEventTracker()
     private var wasPlayingBeforeFocusLoss: Boolean = false
     private lateinit var audioFocusManager: AudioFocusManager
     private var mediaSessionManager: MediaSessionManager? = null
+    private var isMuted: Boolean = false
+    private var currentVolume: Float = 1.0f
+    private var isLooping: Boolean = false
+    private var posterImageView: ImageView? = null
+    private var posterUrl: String? = null
 
     private var isLifecycleRegistered: Boolean = false
     private val lifecycleEventListener = object : LifecycleEventListener {
         override fun onHostResume() {
             // Video remains paused where user left off (matching iOS default)
+            if (::playerRef.isInitialized && savedPosition > 0L) {
+                val current = playerRef.player.currentPosition
+                if (current == 0L) {
+                    playerRef.player.seekTo(savedPosition)
+                }
+            }
         }
 
         override fun onHostPause() {
             // Automatically pause playback when app is minimized or backgrounded (matching iOS)
+            if (::playerRef.isInitialized) {
+                val pos = playerRef.player.currentPosition
+                if (pos > 0L) {
+                    savedPosition = pos
+                }
+            }
             if (::coordinator.isInitialized && ::playerRef.isInitialized && playerRef.player.isPlaying) {
                 coordinator.requestPause()
             }
@@ -181,6 +200,12 @@ class ReactVideoPlayer : FrameLayout {
                     )
                     controlLayer.setBuffering(newState == PlaybackState.Buffering)
                     mediaSessionManager?.updatePlaybackState(newState == PlaybackState.Playing)
+                    eventTracker.consumeBufferTransition(newState)?.let { isBuffering ->
+                        emitOnBuffer(isBuffering)
+                    }
+                    if (eventTracker.consumeEndTransition(newState, isLooping)) {
+                        emitOnEnd()
+                    }
                 }
             }
 
@@ -190,7 +215,9 @@ class ReactVideoPlayer : FrameLayout {
                     val buffered = if (::playerRef.isInitialized) {
                         playerRef.player.bufferedPosition.coerceAtLeast(0L).toDouble() / 1000.0
                     } else 0.0
-                    emitOnProgress(currentTime, duration, buffered)
+                    if (eventTracker.shouldEmitProgress(currentTime, duration)) {
+                        emitOnProgress(currentTime, duration, buffered)
+                    }
                     val isPlaying = if (::playerRef.isInitialized) playerRef.player.isPlaying else false
                     mediaSessionManager?.updatePlaybackState(isPlaying, (currentTime * 1000.0).toLong())
                 }
@@ -226,6 +253,11 @@ class ReactVideoPlayer : FrameLayout {
         )
 
         // 3. Attach ExoPlayer and Coordinator to ControlLayer
+        this.posterImageView = ImageView(this.context).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+        }
+        this.addView(this.posterImageView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         this.controlLayer.attachPlayer(playerRef.player, this.coordinator)
         this.controlLayer.onFullscreenToggleRequested = { requestedFs ->
             setFullscreen(requestedFs, notifyJS = true)
@@ -243,6 +275,11 @@ class ReactVideoPlayer : FrameLayout {
             }
             if (isPlaying) {
                 audioFocusManager.registerNoisyReceiver()
+                if (posterImageView?.visibility == View.VISIBLE) {
+                    post {
+                        posterImageView?.visibility = View.GONE
+                    }
+                }
             } else {
                 audioFocusManager.unregisterNoisyReceiver()
             }
@@ -253,19 +290,35 @@ class ReactVideoPlayer : FrameLayout {
             coordinator.notifyEngineDuration(dur)
             coordinator.notifyEngineTime(cur)
 
-            if (state == Player.STATE_READY && !hasEmittedLoad) {
-                hasEmittedLoad = true
-                emitOnLoad(dur)
+            if (state == Player.STATE_READY && eventTracker.consumeLoadReady()) {
+                val videoSize = playerRef.player.videoSize
+                val format = playerRef.player.videoFormat
+                val formatWidth = format?.width ?: 0
+                val formatHeight = format?.height ?: 0
+                val natWidth = if (videoSize.width > 0) {
+                    videoSize.width.toDouble()
+                } else {
+                    formatWidth.coerceAtLeast(0).toDouble()
+                }
+                val natHeight = if (videoSize.height > 0) {
+                    videoSize.height.toDouble()
+                } else {
+                    formatHeight.coerceAtLeast(0).toDouble()
+                }
+                emitOnLoad(dur, natWidth, natHeight)
             }
         }
 
-        // 5. Hook video size changes to remeasure playerView as soon as video aspect ratio is resolved
+        // 5. Hook video size changes and player/DRM errors
         playerRef.onVideoSizeChangedListener = { _, _ ->
             post {
                 if (width > 0 && height > 0) {
                     applySafeAreaLayout(width, height)
                 }
             }
+        }
+        playerRef.onErrorListener = { code, message ->
+            coordinator.notifyEngineError(code, message)
         }
 
         // 6. Initialize SubtitleManager & hook captions toggle
@@ -282,6 +335,14 @@ class ReactVideoPlayer : FrameLayout {
         this.controlLayer.onCaptionsToggleRequested = {
             subtitleManager.toggleSubtitles()
         }
+        this.controlLayer.onPlaybackRateSelected = { rate ->
+            val dur = if (::playerRef.isInitialized) playerRef.player.duration.coerceAtLeast(0L) else 0L
+            mediaSessionManager?.updatePlaybackState(controlLayer.isPlaying, playerRef.player.currentPosition, rate)
+            emitOnPlaybackRateChange(rate)
+        }
+        this.controlLayer.onResizeModeSelected = { mode ->
+            setResizeMode(mode)
+        }
 
         // 7. Hook metadata resolution & tracks change
         playerRef.onMediaMetadataChangedListener = { mediaMetadata ->
@@ -297,6 +358,17 @@ class ReactVideoPlayer : FrameLayout {
         }
         playerRef.onTracksChangedListener = { tracks ->
             subtitleManager.onTracksChanged(tracks)
+            val hasVideo = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+            val isSupported = tracks.groups.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSupported }
+            post {
+                if (hasVideo && !isSupported) {
+                    controlLayer.setVideoTrackSupported(false)
+                    emitUnsupportedVideo(true, "Video codec not supported by OS")
+                    emitOnError(1001, "Video format not supported by OS. Playing audio only.")
+                } else {
+                    controlLayer.setVideoTrackSupported(true)
+                }
+            }
         }
     }
 
@@ -325,50 +397,19 @@ class ReactVideoPlayer : FrameLayout {
     }
 
     fun setDrm(drmJson: String?) {
-        if (drmJson.isNullOrEmpty()) {
-            this.drmConfig = null
-        } else {
-            try {
-                val json = JSONObject(drmJson)
-                val typeStr = json.optString("type", "widevine")
-                val drmType = when (typeStr.lowercase()) {
-                    "fairplay" -> DrmType.FAIRPLAY
-                    "clearkey" -> DrmType.CLEARKEY
-                    else -> DrmType.WIDEVINE
-                }
-                val licenseUrl = json.optString("licenseUrl", "")
-                val certUrl = if (json.has("certificateUrl")) json.optString("certificateUrl") else null
-                var drmHeaders: Map<String, String>? = null
-                if (json.has("headers")) {
-                    val hJson = json.optJSONObject("headers")
-                    if (hJson != null) {
-                        val hMap = mutableMapOf<String, String>()
-                        val keys = hJson.keys()
-                        while (keys.hasNext()) {
-                            val k = keys.next()
-                            hMap[k] = hJson.optString(k, "")
-                        }
-                        drmHeaders = hMap
-                    }
-                }
-                val multiSession = json.optBoolean("multiSession", false)
-                this.drmConfig = DrmConfig(
-                    type = drmType,
-                    licenseServerUrl = licenseUrl,
-                    headers = drmHeaders ?: emptyMap(),
-                    certificateUrl = certUrl,
-                    multiSession = multiSession
-                )
-            } catch (e: Exception) {
-                this.drmConfig = null
-            }
-        }
+        this.drmConfig = DrmConfig.fromJson(drmJson)
         playerRef.configureNetwork(headerMap, drmConfig)
     }
 
     fun setUrl(url: String) {
+        if (this.videoUrl == url && ::playerRef.isInitialized && playerRef.player.playbackState != Player.STATE_IDLE) {
+            return
+        }
         this.videoUrl = url
-        this.hasEmittedLoad = false
+        if (eventTracker.consumeBufferTransition(PlaybackState.Idle) == false) {
+            emitOnBuffer(false)
+        }
+        eventTracker.resetForNewSource()
         this.playerRef.videoUrl = url
         this.playerRef.configureNetwork(headerMap, drmConfig)
 
@@ -382,6 +423,8 @@ class ReactVideoPlayer : FrameLayout {
         thumbnailProvider.loadThumbnail(url, null, headerMap) { _ -> }
 
         this.playerRef.startPlayer()
+        this.playerRef.player.volume = if (isMuted) 0f else currentVolume
+        this.playerRef.player.repeatMode = if (isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         coordinator.notifyEngineState(PlaybackState.Loading)
     }
 
@@ -395,6 +438,10 @@ class ReactVideoPlayer : FrameLayout {
 
     fun setResizeMode(mode: String?) {
         playerRef.setResizeMode(mode)
+    }
+
+    fun setShowSettingsButton(value: Boolean) {
+        controlLayer.setShowSettingsButton(value)
     }
 
     fun playVideo() {
@@ -438,6 +485,7 @@ class ReactVideoPlayer : FrameLayout {
     }
 
     fun seekTo(to: Int) {
+        if (to < 0) return
         coordinator.requestSeek(to.toDouble())
     }
 
@@ -518,14 +566,14 @@ class ReactVideoPlayer : FrameLayout {
             playerRef.playerView.layout(0, topInset, width, topInset + availHeight)
         }
 
-        // 2. Position control layer full bleed and pass safe insets to top/bottom sections
+        // 2. Position control layer to match exact origin and dimensions of video surface (Rule 5)
         if (controlLayer.parent == this) {
-            controlLayer.setSafeAreaInsets(topInset, bottomInset)
+            controlLayer.setSafeAreaInsets(0, 0)
             controlLayer.measure(
                 MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(availHeight, MeasureSpec.EXACTLY)
             )
-            controlLayer.layout(0, 0, width, height)
+            controlLayer.layout(0, topInset, width, topInset + availHeight)
         }
     }
 
@@ -609,13 +657,21 @@ class ReactVideoPlayer : FrameLayout {
         if (this.isFullscreen == fullscreen) return
         this.isFullscreen = fullscreen
 
+        if (::playerRef.isInitialized) {
+            val currentPos = playerRef.player.currentPosition
+            if (currentPos > 0L) {
+                savedPosition = currentPos
+            }
+        }
+
         post {
             controlLayer.setFullscreen(fullscreen)
             val activity = findActivity(context)
 
             if (fullscreen) {
                 if (::playerRef.isInitialized) {
-                    savedPosition = playerRef.player.currentPosition
+                    val pos = playerRef.player.currentPosition
+                    if (pos > 0L) savedPosition = pos
                 }
                 controlLayer.setSafeAreaInsets(0, 0)
                 if (activity != null) {
@@ -688,13 +744,12 @@ class ReactVideoPlayer : FrameLayout {
                     fullscreenDialog = dialog
                     fullscreenContainer = container
 
-                    if (::playerRef.isInitialized && savedPosition > 0L) {
-                        playerRef.player.seekTo(savedPosition)
-                    }
+                    controlLayer.setBuffering(coordinator.getPlaybackState() == PlaybackState.Buffering)
                 }
             } else {
                 if (::playerRef.isInitialized) {
-                    savedPosition = playerRef.player.currentPosition
+                    val pos = playerRef.player.currentPosition
+                    if (pos > 0L) savedPosition = pos
                 }
                 if (activity != null) {
                     activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -734,9 +789,7 @@ class ReactVideoPlayer : FrameLayout {
                         )
                     )
                 }
-                if (::playerRef.isInitialized && savedPosition > 0L) {
-                    playerRef.player.seekTo(savedPosition)
-                }
+                controlLayer.setBuffering(coordinator.getPlaybackState() == PlaybackState.Buffering)
                 post {
                     applySafeAreaLayout(width, height)
                 }
@@ -772,6 +825,19 @@ class ReactVideoPlayer : FrameLayout {
         } catch (_: Exception) {}
     }
 
+    fun emitUnsupportedVideo(unsupported: Boolean, reason: String) {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            val event = Arguments.createMap().apply {
+                putBoolean("hasVideo", true)
+                putBoolean("isVideoSupported", !unsupported)
+                putString("reason", reason)
+            }
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, "onUnsupportedVideo", event)
+        } catch (_: Exception) {}
+    }
+
     fun emitOnProgress(currentTime: Double, duration: Double, playableDuration: Double) {
         try {
             val reactContext = context as? ThemedReactContext ?: return
@@ -785,14 +851,49 @@ class ReactVideoPlayer : FrameLayout {
         } catch (_: Exception) {}
     }
 
-    fun emitOnLoad(duration: Double) {
+    fun emitOnLoad(duration: Double, naturalWidth: Double = 0.0, naturalHeight: Double = 0.0) {
         try {
             val reactContext = context as? ThemedReactContext ?: return
+            val naturalSize = Arguments.createMap().apply {
+                putDouble("width", naturalWidth)
+                putDouble("height", naturalHeight)
+            }
             val event = Arguments.createMap().apply {
                 putDouble("duration", duration)
+                putMap("naturalSize", naturalSize)
             }
             reactContext.getJSModule(RCTEventEmitter::class.java)
                 ?.receiveEvent(id, "onLoad", event)
+        } catch (_: Exception) {}
+    }
+
+    fun emitOnBuffer(isBuffering: Boolean) {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            val event = Arguments.createMap().apply {
+                putBoolean("isBuffering", isBuffering)
+            }
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, "onBuffer", event)
+        } catch (_: Exception) {}
+    }
+
+    fun emitOnEnd() {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, "onEnd", Arguments.createMap())
+        } catch (_: Exception) {}
+    }
+
+    fun emitOnPlaybackRateChange(rate: Float) {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            val event = Arguments.createMap().apply {
+                putDouble("rate", rate.toDouble())
+            }
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, "onPlaybackRateChange", event)
         } catch (_: Exception) {}
     }
 
@@ -837,8 +938,56 @@ class ReactVideoPlayer : FrameLayout {
         controlLayer.setControlsVisible(value)
     }
 
+    fun setEnableCustomLayout(value: Boolean) {
+        controlLayer.setEnableCustomLayout(value)
+    }
+
+    fun setMuted(muted: Boolean) {
+        this.isMuted = muted
+        if (::playerRef.isInitialized) {
+            playerRef.player.volume = if (muted) 0f else currentVolume
+        }
+    }
+
+    fun setVolume(volume: Float) {
+        this.currentVolume = volume.coerceIn(0f, 1f)
+        if (::playerRef.isInitialized && !isMuted) {
+            playerRef.player.volume = this.currentVolume
+        }
+    }
+
+    fun setLoop(loop: Boolean) {
+        this.isLooping = loop
+        if (::playerRef.isInitialized) {
+            playerRef.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        }
+    }
+
+    fun setPoster(poster: String?) {
+        this.posterUrl = poster
+        if (!poster.isNullOrEmpty()) {
+            thumbnailProvider.loadThumbnail(poster, null, headerMap) { bitmap ->
+                if (bitmap != null) {
+                    post {
+                        posterImageView?.setImageBitmap(bitmap)
+                        if (!::playerRef.isInitialized || !playerRef.player.isPlaying) {
+                            posterImageView?.visibility = View.VISIBLE
+                        }
+                    }
+                }
+            }
+        } else {
+            post {
+                posterImageView?.setImageDrawable(null)
+                posterImageView?.visibility = View.GONE
+            }
+        }
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        cleanUp()
+        // Do not invoke cleanUp() here: Android detaches views during window focus loss,
+        // configuration/orientation transitions, and fullscreen Dialog re-parenting.
+        // Terminal cleanup is properly handled by onDropViewInstance() and onHostDestroy().
     }
 }

@@ -21,10 +21,10 @@ To deliver a production-ready v1.0.0 player, the following subsystems were requi
 | **iOS / tvOS Engine** | • `AVPlayer` + `AVPlayerLayer` via `AVPlayerAdapter`.<br>• KVO on `timeControlStatus` and `currentItem.status`.<br>• Main-looper periodic time observer.<br>• Playhead-aware buffer reporting with 30s forward buffer limit.<br>• Low-latency live stream configuration (`configuredTimeOffsetFromLive = 2.0s`).<br>• Timed in-stream metadata extraction via `AVPlayerItemMetadataOutput`.<br>• Network telemetry (chunk ping and bitrate) via `AVPlayerItemAccessLog`. |
 | **Android Engine** | • `androidx.media3.exoplayer.ExoPlayer` + `PlayerView` via `BasePlayer`.<br>• `DefaultLoadControl` configured with 1s preroll, 15s min, 30s max, and `prioritizeTimeOverSizeThresholds(true)`.<br>• Default controller suppression (`useController = false`, `controllerAutoShow = false`).<br>• Bi-directional JNI bridge (`PlayerStateCoordinatorJni.cpp`) connecting Kotlin facade to C++ core.<br>• `AnalyticsListener` capturing chunk transfer RTT/ping and throughput in bps. |
 | **Native Controls Overlay** | • Master container (`ControlLayer`) mounted directly over video surface.<br>• TopSection: Back button, title label, captions/settings actions.<br>• CenterSection: Rewind 15s, Play/Pause toggle with Ended Replay state, Forward 15s.<br>• BottomSection: Elapsed time, 60fps dual-track scrubber (with buffer visualization), duration, fullscreen toggle.<br>• Smart 5-second auto-hide with pause and scrub immunity.<br>• Base `CommonButton` primitive with HIG 44×44pt (iOS) and Material 48×48dp (Android) minimum touch targets. |
-| **Networking & DRM** | • Custom HTTP header injection on manifests and segment chunks.<br>• Apple FairPlay Streaming (`AVContentKeySession` SPC <-> CKC exchange).<br>• Google Widevine Modular L1/TEE hardware decryption and L3 software fallback.<br>• `TokenRefreshAuthenticator` intercepting 401/403 HTTP errors and retrying. |
+| **Networking & DRM** | • Custom HTTP header injection on manifests and segment chunks.<br>• Apple FairPlay Streaming (`AVContentKeySession` SPC <-> CKC exchange).<br>• Google Widevine Modular L1/TEE hardware decryption and L3 software fallback with non-HTTPS license URL guard.<br>• Dynamic bearer token update via `updateAuthToken` *(automatic 401 retry `[PLANNED]` for v2.0)*. |
 | **Customizable Controls & JSON Bundling** | • Complete replacement of all control icons (play, pause, replay, rewind, forward, fullscreen) and custom slider thumb notch.<br>• Timeline & thumb tinting (`accentColor`, `trackColor`, `bufferColor`).<br>• Configurable skip intervals and auto-hide timing.<br>• Declarative JSON design tokens schema (`PlayerConfig`), Metro build-time bundling, and `readFromJson={true}` support. |
 | **OS Fullscreen & Insets** | • Android: `Theme_Black_NoTitleBar_Fullscreen` Dialog overlay with hardware back dismissal.<br>• iOS: Top-level `FullscreenPlayerContainerView` with single scene geometry rotation.<br>• Safe area insets and cutout management (`autoAdjustSafeArea`).<br>• Exact 16:9 content dimension parity on initial mount and fullscreen exit. |
-| **Fabric Integration** | • Pure React Native Fabric native component spec (`VideoPlayerNativeComponent.ts`).<br>• Typed TypeScript export with `VideoPlayerProps` and `DrmOptions` (`src/index.tsx`). |
+| **Fabric Integration** | • Pure React Native Fabric native component spec (`VideoPlayerNativeComponent.ts`).<br>• Full cross-platform lifecycle event parity (`onLoad` with `naturalSize`, `onProgress`, `onBuffer`, `onEnd`, `onVideoError`, `onFullscreenChange`, `onPlaybackRateChange`, `onUnsupportedVideo`).<br>• Typed TypeScript export with `VideoPlayerProps` and `DrmOptions` (`src/index.tsx`). |
 
 ---
 
@@ -46,15 +46,17 @@ Every item in the v1.0.0 scope is implemented, verified, and operational in the 
 - [x] [CenterSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.mm): Rewind 15s, Play/Pause/Replay toggle, Forward 15s.
 - [x] [BottomSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.mm): 60fps timeline scrubber, secondary buffer track, fullscreen toggle.
 - [x] [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm): Master container, 5s auto-hide with pause/scrub immunity, contrast scrims.
+- [x] [MenuOverlayView.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/Menu/MenuOverlayView.mm): Data-driven frosted glass settings overlay with navigation stack, checkmarks, D-pad focus, and spring animation.
 - [x] [RCTVideoPlayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.mm): Fabric root view component with top-level fullscreen overlay.
 
 ### C. Android & Android TV Implementation (`android/`)
 - [x] [PlayerStateCoordinatorJni.cpp](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/jni/PlayerStateCoordinatorJni.cpp): Full bidirectional JNI bridge to C++ coordinator.
-- [x] [PlayerStateCoordinator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/core/PlayerStateCoordinator.kt): Kotlin facade exposing state machine and scrub API.
+- [x] [PlayerStateCoordinator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/core/PlayerStateCoordinator.kt) & [PlaybackEventTracker.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/core/PlaybackEventTracker.kt): Kotlin coordinator facade and lifecycle event deduplication tracker.
 - [x] [BasePlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/BasePlayer.kt): Media3 ExoPlayer wrapper with DefaultLoadControl and size change notifications.
-- [x] [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt), [TokenRefreshAuthenticator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/TokenRefreshAuthenticator.kt): Widevine L1/L3, header injection, token refresh.
+- [x] [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt): Widevine L1/L3 (`licenseServerUrl` + `licenseUrl` fallback), HTTPS license validation, header injection.
 - [x] [CommonButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/CommonButton.kt): 48×48dp touch target, Material ripple, TalkBack.
 - [x] [TopSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/TopSection.kt), [CenterSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/CenterSection.kt), [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt): Android modular sections.
+- [x] [MenuOverlayView.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/menu/MenuOverlayView.kt) & [MenuItem.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/menu/MenuItem.kt): Data-driven floating dark card settings overlay with navigation stack, checkmark accessories, and D-pad remote support.
 - [x] [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt): FrameLayout master overlay, auto-hide, ghost-tap prevention.
 - [x] [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt): Root Fabric view, fullscreen Dialog, safe area remeasurement.
 
@@ -105,6 +107,7 @@ graph TD
         V2_MediaSession["3. OS Media Sessions & Siri/Google Assistant"]
         V2_TVFocus["4. tvOS & Android TV 2D D-pad Focus Grid"]
         V2_PiP["5. Picture-in-Picture (PiP) & Background Audio"]
+        V2_Codecs["6. Optional Pluggable Codecs & Decoders"]
     end
 
     v1_Done --> v2_Roadmap
@@ -132,4 +135,10 @@ graph TD
 ### 5. Picture-in-Picture (PiP) & Background Audio
 - iOS: `AVPictureInPictureController` integration.
 - Android: `enterPictureInPictureMode()` Activity integration.
+
+### 6. Optional Pluggable Codecs & Fallback Decoder Engines ([pluggable_codecs_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/pluggable_codecs_arch.md))
+- Build-time consumer opt-in so default installs keep minimal OS-native binary footprints (`AVPlayer` / `Media3`).
+- Android: Gradle feature flags wiring Media3 `DefaultRenderersFactory` extension renderers (`media3-decoder-av1`, `media3-decoder-vp9`, `media3-decoder-ffmpeg`).
+- iOS / tvOS: Optional `IPlaybackEngineBridge`-compatible fallback engine factory (e.g., `dav1d` XCFramework or BSD/LGPL software decoder engine) triggered before emitting `onUnsupportedVideo`.
+- Optional runtime `decoderMode` policy (`'auto' | 'hardware' | 'software'`) with explicit DRM (FairPlay/Widevine) and App Store license boundaries.
 

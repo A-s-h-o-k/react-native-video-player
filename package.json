@@ -10,14 +10,18 @@
     "lint:deadcode": "knip",
     "start": "react-native start",
     "test": "jest",
+    "test:cpp": "bash scripts/test-cpp-asan.sh",
+    "test:native": "cd android && ./gradlew testDebugUnitTest",
+    "test:visual": "bash scripts/test-visual-alignment.sh",
+    "test:all": "bash scripts/test-all-scenarios.sh",
     "build:theme": "node scripts/build-theme.js",
-    "prebuild": "node scripts/build-theme.js"
+    "build:layout": "node scripts/build-layout.js",
+    "prebuild": "node scripts/build-theme.js && node scripts/build-layout.js",
+    "docs:build": "node scripts/build-docs.js"
   },
   "dependencies": {
-    "@react-native/new-app-screen": "0.83.0",
     "react": "19.2.0",
-    "react-native": "0.83.0",
-    "react-native-safe-area-context": "^5.5.2"
+    "react-native": "0.83.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

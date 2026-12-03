@@ -11,6 +11,7 @@
 #import "./TopSection/TopSection.h"
 #import "./CenterSection/CenterSection.h"
 #import "./BottomSection/BottomSection.h"
+#import "../../Common/Menu/MenuOverlayView.h"
 
 #ifdef __cplusplus
 #import "../../../cpp/PlayerStateCoordinator.hpp"
@@ -19,7 +20,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface ControlLayer : UIView <CenterSectionDelegate, BottomSectionDelegate, TopSectionDelegate, UIGestureRecognizerDelegate>
+@interface ControlLayer : UIView <CenterSectionDelegate, BottomSectionDelegate, TopSectionDelegate, MenuOverlayViewDelegate, UIGestureRecognizerDelegate>
 
 @property (nonatomic, assign) BOOL playing;
 @property (nonatomic, strong, nullable) AVPlayer *player;
@@ -32,12 +33,20 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) CenterSection *centerControlView;
 @property (nonatomic, strong) BottomSection *bottomControlView;
 @property (nonatomic, strong) UIActivityIndicatorView *bufferingSpinner;
+@property (nonatomic, strong) UIView *unsupportedVideoCard;
 
 @property (nonatomic, assign, readonly) BOOL isFullscreen;
 @property (nonatomic, assign, readonly, getter=isControlsVisible) BOOL controlsVisible;
 @property (nonatomic, assign) BOOL autoAdjustSafeArea;
+@property (nonatomic, assign) BOOL enableCustomLayout;
 @property (nonatomic, copy, nullable) void (^onFullscreenToggleRequested)(BOOL isFullscreen);
 @property (nonatomic, copy, nullable) void (^onCaptionsToggleRequested)(void);
+@property (nonatomic, copy, nullable) void (^onPlaybackRateSelected)(float rate);
+@property (nonatomic, copy, nullable) void (^onResizeModeSelected)(NSString *mode);
+
+@property (nonatomic, strong) MenuOverlayView *settingsMenu;
+@property (nonatomic, assign) float currentPlaybackRate;
+@property (nonatomic, copy) NSString *currentResizeMode;
 
 #ifdef __cplusplus
 - (void)setCoordinator:(nullable PlayerCore::PlayerStateCoordinator *)coordinator;
@@ -58,12 +67,15 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setShowRewindButton:(BOOL)show;
 - (void)setShowForwardButton:(BOOL)show;
 - (void)setShowPlayPauseButton:(BOOL)show;
+- (void)setShowSettingsButton:(BOOL)show;
 - (void)setAutoHideTimeoutMs:(NSInteger)timeoutMs;
+- (void)setEnableCustomLayout:(BOOL)enabled;
 - (void)setControlsAllowed:(BOOL)allowed;
 - (void)setControlsVisible:(BOOL)visible;
 - (void)showControlsAnimated:(BOOL)animated;
 - (void)hideControlsAnimated:(BOOL)animated;
 - (void)resetAutoHideTimer;
+- (void)setVideoTrackSupported:(BOOL)supported;
 
 @end
 

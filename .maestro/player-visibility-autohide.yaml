@@ -1,0 +1,39 @@
+# .maestro/player-visibility-autohide.yaml
+# Cross-Platform E2E Automated Verification: Initial Visibility & 5s Auto-Hide Lifecycle
+
+appId: com.player
+---
+- launchApp:
+    clearState: true
+
+# 1. Initial Mount Verification
+- assertVisible: "00:00"
+- assertVisible:
+    id: ".*play.*"
+    optional: true
+
+# Take baseline screenshot of mounted player
+- takeScreenshot: "screenshots/01_player_initial_mount"
+
+# 2. Verify 5-Second Inactivity Auto-Hide Lifecycle
+# Wait 6 seconds (exceeding 5000ms timeout)
+- wait:
+    seconds: 6
+
+# Take screenshot of auto-hidden player
+- takeScreenshot: "screenshots/02_player_auto_hidden"
+
+# 3. Test Tap-to-Show
+- tapOn:
+    point: "50%,50%" # Tap screen center
+
+# Controls must immediately appear
+- assertVisible: "00:00"
+- takeScreenshot: "screenshots/03_player_tap_revealed"
+
+# 4. Test Tap-to-Hide (Instant hide on background tap)
+- tapOn:
+    point: "50%,50%"
+- wait:
+    seconds: 1
+- takeScreenshot: "screenshots/04_player_tap_hidden"

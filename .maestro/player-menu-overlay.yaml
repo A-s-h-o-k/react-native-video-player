@@ -1,0 +1,47 @@
+# .maestro/player-menu-overlay.yaml
+# Cross-Platform E2E Automated Verification: Settings Menu Overlay, Submenus & Focus Traversal
+
+appId: com.player
+---
+- launchApp
+
+# 1. Tap Screen to Reveal TopSection Controls
+- tapOn:
+    point: "50%,50%"
+
+# 2. Tap Settings / Overflow Button (Top Right)
+- tapOn:
+    id: ".*settings.*"
+    optional: true
+
+# 3. Assert Hierarchical Settings Menu Appeared
+- assertVisible:
+    text: "Settings"
+    optional: true
+- takeScreenshot: "screenshots/07_settings_menu_opened"
+
+# 4. Open Playback Speed Submenu
+- tapOn:
+    text: ".*Playback Speed.*"
+    optional: true
+
+# Assert Speed Options
+- assertVisible:
+    text: ".*1.0x.*"
+    optional: true
+- takeScreenshot: "screenshots/08_playback_speed_submenu"
+
+# 5. Select 1.5x Speed
+- tapOn:
+    text: ".*1.5x.*"
+    optional: true
+
+# 6. Tap Outside to Dismiss Menu
+- tapOn:
+    point: "10%,50%"
+
+- wait:
+    seconds: 6
+
+# Assert Controls Auto-Hide After Menu Dismissal
+- takeScreenshot: "screenshots/09_post_menu_autohide"

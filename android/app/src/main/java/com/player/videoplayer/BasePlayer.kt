@@ -47,6 +47,7 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
     var onTracksChangedListener: ((tracks: androidx.media3.common.Tracks) -> Unit)? = null
     var onNetworkMetricsListener: ((pingMs: Long, throughputBps: Long) -> Unit)? = null
     var onVideoSizeChangedListener: ((width: Int, height: Int) -> Unit)? = null
+    var onErrorListener: ((code: Int, message: String) -> Unit)? = null
 
     private var playerListener: Player.Listener? = null
     private var analyticsListener: AnalyticsListener? = null
@@ -55,6 +56,9 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
         this.playerView.setBackgroundColor(android.graphics.Color.BLACK)
         this.playerView.useController = false
         this.playerView.controllerAutoShow = false
+        this.networkAuthManager.onDrmError = { code, message ->
+            onErrorListener?.invoke(code, message)
+        }
     }
 
     fun configureNetwork(headers: Map<String, String>?, drmConfig: DrmConfig?) {
@@ -77,6 +81,12 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
 
         playerListener?.let { this.player.removeListener(it) }
         analyticsListener?.let { this.player.removeAnalyticsListener(it) }
+
+        val drmError = networkAuthManager.validateDrmConfig()
+        if (drmError != null) {
+            onErrorListener?.invoke(2002, drmError)
+            return
+        }
 
         val mediaSource = networkAuthManager.buildMediaSource(context, videoUrl)
         this.player.setMediaSource(mediaSource)

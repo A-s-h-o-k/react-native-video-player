@@ -1,4 +1,10 @@
-import React, { forwardRef } from 'react';
+import React, {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   ImageSourcePropType,
   StyleSheet,
@@ -11,7 +17,7 @@ import { parseAspectRatio, serializeIcons } from './utils';
 
 export { parseAspectRatio, serializeIcons } from './utils';
 
-export type DrmType = 'fairplay' | 'widevine' | 'clearkey';
+export type DrmType = 'fairplay' | 'widevine';
 
 export interface PlayerThemeConfig {
   /** Brand accent color for scrubber notch (thumb) and active progress track */
@@ -33,6 +39,8 @@ export interface PlayerBehaviorConfig {
   showForwardButton?: boolean;
   /** Whether to display the center play/pause button (default: true) */
   showPlayPauseButton?: boolean;
+  /** Whether to display the settings gear button in TopSection (default: true) */
+  showSettingsButton?: boolean;
   /** Whether to display the fullscreen button in BottomSection (default: false) */
   showFullscreenButton?: boolean;
   /** Whether to display the native control overlay (default: true) */
@@ -109,6 +117,31 @@ export interface VideoBufferEvent {
   isBuffering: boolean;
 }
 
+export interface VideoPlaybackRateChangeEvent {
+  rate: number;
+}
+
+export interface UnsupportedVideoEvent {
+  hasVideo: boolean;
+  isVideoSupported: boolean;
+  reason: string;
+}
+
+export interface VideoPlayerRef {
+  /** Starts playback */
+  play: () => void;
+  /** Pauses playback */
+  pause: () => void;
+  /** Seeks playhead to specific second timestamp */
+  seekTo: (seconds: number) => void;
+  /** Sets audio volume (0.0 to 1.0) */
+  setVolume: (volume: number) => void;
+  /** Mutes or unmutes audio playback */
+  setMuted: (muted: boolean) => void;
+  /** Toggles native fullscreen */
+  toggleFullscreen: () => void;
+}
+
 export interface VideoPlayerProps extends ViewProps {
   /** Media URL (HLS .m3u8, MP4, DASH .mpd, or local file) */
   videoUrl: string;
@@ -116,6 +149,14 @@ export interface VideoPlayerProps extends ViewProps {
   title?: string;
   /** Declarative playback state (true = playing, false = paused) */
   play?: boolean;
+  /** Whether the audio is muted (default: false) */
+  muted?: boolean;
+  /** Audio playback volume from 0.0 (silent) to 1.0 (full) (default: 1.0) */
+  volume?: number;
+  /** Whether the video loops continuously when reaching the end (default: false) */
+  loop?: boolean;
+  /** Custom poster / cover image URL displayed before playback starts */
+  poster?: string;
   /** Scaling mode for the video surface ('contain', 'cover', 'stretch') */
   resizeMode?: 'contain' | 'cover' | 'stretch';
   /** Target aspect ratio override (e.g. 16/9, '16:9', or 1.777) */
@@ -154,10 +195,14 @@ export interface VideoPlayerProps extends ViewProps {
   showForwardButton?: boolean;
   /** Whether to display the center play/pause button (default: true) */
   showPlayPauseButton?: boolean;
+  /** Whether to display the settings gear button in TopSection (default: true) */
+  showSettingsButton?: boolean;
   /** Controls overlay auto-hide inactivity timeout in milliseconds (default: 5000, 0 = always visible) */
   autoHideTimeout?: number;
   /** Whether to display the native control overlay (default: true). Set false for headless/custom JSX overlays. */
   controls?: boolean;
+  /** Whether to enable the AOT-compiled custom native layout instead of the default turnkey sections (default: false) */
+  enableCustomLayout?: boolean;
   /** Fired when native fullscreen state changes */
   onFullscreenChange?: (event: { nativeEvent: { isFullscreen: boolean } }) => void;
   /** Fired when media metadata is parsed and first frame decodes */
@@ -182,14 +227,22 @@ export interface VideoPlayerProps extends ViewProps {
   onBuffer?: (event: { nativeEvent: VideoBufferEvent }) => void;
   /** Fired when video reaches the end */
   onEnd?: (event: { nativeEvent: null }) => void;
+  /** Fired when playback rate is changed */
+  onPlaybackRateChange?: (event: { nativeEvent: VideoPlaybackRateChangeEvent }) => void;
+  /** Fired when video format/codec is not supported by the OS (audio-only fallback) */
+  onUnsupportedVideo?: (event: { nativeEvent: UnsupportedVideoEvent }) => void;
 }
 
-export const VideoPlayer = forwardRef<any, VideoPlayerProps>(
+const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
   (
     {
       videoUrl,
       title,
       play = false,
+      muted = false,
+      volume = 1.0,
+      loop = false,
+      poster,
       resizeMode = 'contain',
       aspectRatio,
       seekTo,
@@ -208,19 +261,63 @@ export const VideoPlayer = forwardRef<any, VideoPlayerProps>(
       showRewindButton,
       showForwardButton,
       showPlayPauseButton,
+      showSettingsButton,
       autoHideTimeout,
-      controls = true,
+      controls,
+      enableCustomLayout = false,
+      onPlay,
+      onPause,
       onFullscreenChange,
       onProgress,
       onLoad,
       onVideoError,
       onBuffer,
       onEnd,
+      onPlaybackRateChange,
+      onUnsupportedVideo,
       style,
       ...props
     },
     ref
   ) => {
+    // 0. Imperative state management allowing both props and ref commands
+    const [internalPlay, setInternalPlay] = useState<boolean>(play);
+    const [internalMuted, setInternalMuted] = useState<boolean>(muted);
+    const [internalVolume, setInternalVolume] = useState<number>(volume);
+    const [internalSeekTo, setInternalSeekTo] = useState<number | undefined>(seekTo);
+    const [internalFullscreen, setInternalFullscreen] = useState<boolean | undefined>(fullscreen);
+
+    useEffect(() => {
+      setInternalPlay(play);
+    }, [play]);
+
+    useEffect(() => {
+      setInternalMuted(muted);
+    }, [muted]);
+
+    useEffect(() => {
+      setInternalVolume(volume);
+    }, [volume]);
+
+    useEffect(() => {
+      setInternalSeekTo(seekTo);
+    }, [seekTo]);
+
+    useEffect(() => {
+      setInternalFullscreen(fullscreen);
+    }, [fullscreen]);
+
+    const playerRefBridge = useRef<VideoPlayerRef>({
+      play: () => setInternalPlay(true),
+      pause: () => setInternalPlay(false),
+      seekTo: (seconds: number) => setInternalSeekTo(seconds),
+      setVolume: (vol: number) => setInternalVolume(Math.max(0, Math.min(1, vol))),
+      setMuted: (isMute: boolean) => setInternalMuted(isMute),
+      toggleFullscreen: () => setInternalFullscreen((prev) => !prev),
+    });
+
+    useImperativeHandle(ref, () => playerRefBridge.current);
+
     // 1. Resolve configuration hierarchy:
     // Priority: Explicit prop > config object > defaultPlayerConfig (if readFromJson)
     const baseConfig: PlayerConfig = (readFromJson || config)
@@ -244,18 +341,19 @@ export const VideoPlayer = forwardRef<any, VideoPlayerProps>(
     const resolvedShowRewindButton = showRewindButton ?? baseConfig.behavior?.showRewindButton ?? true;
     const resolvedShowForwardButton = showForwardButton ?? baseConfig.behavior?.showForwardButton ?? true;
     const resolvedShowPlayPauseButton = showPlayPauseButton ?? baseConfig.behavior?.showPlayPauseButton ?? true;
+    const resolvedShowSettingsButton = showSettingsButton ?? baseConfig.behavior?.showSettingsButton ?? true;
     const resolvedShowFullscreenButton = showFullscreenButton ?? baseConfig.behavior?.showFullscreenButton ?? false;
-    const resolvedControls = controls ?? baseConfig.behavior?.controls ?? true;
+
+    const resolvedControls = controls !== undefined ? controls : (baseConfig.behavior?.controls ?? true);
 
     const serializedHeaders = headers ? JSON.stringify(headers) : undefined;
     const serializedDrm = drm ? JSON.stringify(drm) : undefined;
     const serializedIcons = serializeIcons(mergedIcons);
     const computedAspectRatio = parseAspectRatio(aspectRatio);
-    const validatedSeekTo = seekTo != null && seekTo >= 0 ? seekTo : undefined;
+    const validatedSeekTo = internalSeekTo != null && internalSeekTo >= 0 ? internalSeekTo : undefined;
 
     return (
       <VideoPlayerNativeComponent
-        ref={ref}
         style={[
           styles.defaultStyle,
           computedAspectRatio ? { aspectRatio: computedAspectRatio } : null,
@@ -263,12 +361,16 @@ export const VideoPlayer = forwardRef<any, VideoPlayerProps>(
         ]}
         videoUrl={videoUrl}
         title={title}
-        play={play}
+        play={internalPlay}
+        muted={internalMuted}
+        volume={internalVolume}
+        loop={loop}
+        poster={poster}
         resizeMode={resizeMode}
         seekTo={validatedSeekTo}
         headers={serializedHeaders}
         drm={serializedDrm}
-        fullscreen={fullscreen}
+        fullscreen={internalFullscreen}
         showFullscreenButton={resolvedShowFullscreenButton}
         autoAdjustSafeArea={autoAdjustSafeArea}
         icons={serializedIcons}
@@ -279,19 +381,27 @@ export const VideoPlayer = forwardRef<any, VideoPlayerProps>(
         showRewindButton={resolvedShowRewindButton}
         showForwardButton={resolvedShowForwardButton}
         showPlayPauseButton={resolvedShowPlayPauseButton}
+        showSettingsButton={resolvedShowSettingsButton}
         autoHideTimeout={resolvedAutoHideTimeout}
         controls={resolvedControls}
+        enableCustomLayout={enableCustomLayout}
         onFullscreenChange={onFullscreenChange}
         onProgress={onProgress}
-        onLoad={onLoad}
-        onVideoError={onVideoError}
+        onPlay={onPlay}
+        onPause={onPause}
         onBuffer={onBuffer}
         onEnd={onEnd}
+        onLoad={onLoad}
+        onVideoError={onVideoError}
+        onPlaybackRateChange={onPlaybackRateChange}
+        onUnsupportedVideo={onUnsupportedVideo}
         {...props}
       />
     );
   }
 );
+
+export const VideoPlayer = VideoPlayerBase;
 
 const styles = StyleSheet.create({
   defaultStyle: {

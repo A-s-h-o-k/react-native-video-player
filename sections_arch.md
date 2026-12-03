@@ -178,7 +178,7 @@ For 10-foot viewing experiences, the sections form a natural 2D navigation grid:
 - [x] **Master ControlLayer (iOS / tvOS)**: [ControlLayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.h) & [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) — connects `CenterSectionDelegate`, `BottomSectionDelegate`, and `TopSectionDelegate`, manages smart 5s auto-hide with pause and scrub immunity, tap-to-toggle, and wires directly to `PlayerStateCoordinator`.
 - [x] **Master ControlLayer (Android / Android TV)**: [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt) — connects `CenterSectionListener`, `BottomSectionListener`, and `TopSectionListener`, manages 5s auto-hide with pause and scrub immunity, and periodic position looper.
 - [x] **BottomSection (iOS / tvOS)**: [BottomSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.h) & [BottomSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.mm) — fully implemented with dual-track 60fps timeline scrubber (`UISlider` + `UIProgressView` secondary buffer track), monospaced time labels, fullscreen toggle (`arrow.up.left.and.arrow.down.right` <-> `arrow.down.right.and.arrow.up.left`), pinned to `safeAreaLayoutGuide.bottomAnchor` to clear home indicators with `insetsLayoutMarginsFromSafeArea = NO`, and `BottomSectionDelegate` wired to `PlayerStateCoordinator` and auto-hide scrub immunity.
-- [x] **BottomSection (Android / Android TV)**: [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt) — fully implemented with SeekBar (supporting `secondaryProgress` buffer progress), monospaced time labels, `CommonButton` fullscreen toggle (`ic_menu_crop` <-> `ic_menu_close_clear_cancel`), and `BottomSectionListener` wired to `ControlLayer.kt`.
+- [x] **BottomSection (Android / Android TV)**: [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt) — fully implemented with SeekBar (supporting `secondaryProgress` buffer progress), monospaced time labels with dynamic length remeasurement under React Native Fabric (preventing 5-character clipping on >1hr video durations, e.g. `01:01:19`), `CommonButton` fullscreen toggle (`ic_menu_crop` <-> `ic_menu_close_clear_cancel`), and `BottomSectionListener` wired to `ControlLayer.kt`.
 - [x] **Controlled & Native Immersive Fullscreen**: Full bidirectional synchronization between consumer React Native props (`fullscreen`, `onFullscreenChange`) and native layers (`setFullscreen:` in `BottomSection`, `ControlLayer`, `RCTVideoPlayer`, and `ReactVideoPlayer`). Toggles native landscape orientation (`UIWindowSceneGeometryPreferencesIOS` / `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`) and immersive system bar visibility (`WindowInsetsControllerCompat`).
 - [x] **TopSection (iOS / tvOS)**: [TopSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.h) & [TopSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.mm) — back `CommonButton`, video title label with shadow, captions and settings `CommonButton`, pinned to `safeAreaLayoutGuide.topAnchor` in `ControlLayer.mm` with `insetsLayoutMarginsFromSafeArea = NO` to automatically avoid notch / Dynamic Island collisions, wired to `TopSectionDelegate` and Fabric `title` prop.
 - [x] **TopSection (Android / Android TV)**: [TopSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/TopSection.kt) — back `CommonButton`, video title label, captions and settings `CommonButton`, wired to `TopSectionListener` and React prop `title`.
@@ -207,10 +207,35 @@ All three sections and the master `ControlLayer` consume declarative styling tok
   - `play`, `pause`, `replay`, `rewind`, `forward`: Custom replaceable button icons.
   - `skipInterval`: Configurable rewind/forward jump step in seconds (default: 15).
   - `showRewindButton`, `showForwardButton`, `showPlayPauseButton`: Individual button visibility toggles.
+- **`TopSection`**:
+  - `showSettingsButton`: Toggle visibility of settings gear button (default: `true`).
+  - `settings`: Custom replaceable icon for settings button.
+  - `captions`: Custom replaceable icon for subtitles button.
 - **`ControlLayer`**:
   - `autoHideTimeout`: Dynamic inactivity auto-hide duration in milliseconds (default: 5000, 0 = always visible).
   - `controls`: Complete native overlay visibility toggle (set `false` for headless mode).
   - `readFromJson`: Auto-loads bundled `default-player-config.json` via Metro at build time.
+
+---
+
+## 11. Reusable Data-Driven Menu Overlay (`MenuOverlayView`)
+
+The **Menu Overlay** subsystem provides an extensible, reusable modal sheet/card designed for overlaying settings, audio track pickers, and playback options without touching core player playback loops:
+
+### Architecture & Components
+- **Data Model (`MenuItem`)**: Pure data-driven model containing `id`, `title`, `subtitle`, `icon`, `isSelected` checkmark state, optional nested `subItems` (for hierarchical drill-down menus), and an `onSelect` callback block/closure.
+- **Presentation & Navigation**:
+  - **Header Bar**: Displays current title, back button (when navigated into submenus), and close button.
+  - **Navigation Stack**: Pushing a menu item with `subItems` pushes a new page onto the stack with smooth cross-dissolve animation; tapping the back button pops the stack.
+  - **Auto-Hide Immunity**: While any menu is presented, the master `ControlLayer` invalidates the auto-hide timer, ensuring the menu remains visible while the user deliberates.
+- **tvOS & Android TV Focus**:
+  - Full D-pad traversal across menu rows.
+  - Visual focus scaling (1.03x with bright accent / white background highlight).
+  - Remote BACK key pops submenu or dismisses overlay.
+- **TopSection Settings Wireup**:
+  - **Playback Speed**: 0.5x, 0.75x, 1.0x (Normal), 1.25x, 1.5x, 2.0x. Selecting an option immediately invokes `requestPlaybackRate(rate)` on the C++ `PlayerStateCoordinator` and notifies `MediaSessionManager`.
+  - **Video Options**: Fit (Contain), Zoom/Fill (Cover), Stretch (Fill Screen), dynamically updating video layer gravity / resize mode.
+
 
 
 

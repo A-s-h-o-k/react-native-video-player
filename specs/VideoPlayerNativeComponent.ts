@@ -42,11 +42,21 @@ type BufferEvent = Readonly<{
   isBuffering: boolean;
 }>;
 
+type PlaybackRateChangeEvent = Readonly<{
+  rate: Double;
+}>;
+
+type UnsupportedVideoEvent = Readonly<{
+  hasVideo: boolean;
+  isVideoSupported: boolean;
+  reason: string;
+}>;
+
 export interface NativeProps extends ViewProps {
   videoUrl: string;
   title?: string;
   onScriptLoaded?: BubblingEventHandler<VideoPlayer> | null;
-  seekTo?: Int32;
+  seekTo?: WithDefault<Int32, -1>;
   play: boolean;
   onScriptLoading?: BubblingEventHandler<VideoPlayer> | null;
   onScriptError?: BubblingEventHandler<VideoPlayer> | null;
@@ -68,14 +78,22 @@ export interface NativeProps extends ViewProps {
   showRewindButton?: WithDefault<boolean, true>;
   showForwardButton?: WithDefault<boolean, true>;
   showPlayPauseButton?: WithDefault<boolean, true>;
+  showSettingsButton?: WithDefault<boolean, true>;
   autoHideTimeout?: WithDefault<Int32, 5000>;
   controls?: WithDefault<boolean, true>;
+  enableCustomLayout?: WithDefault<boolean, false>;
+  muted?: WithDefault<boolean, false>;
+  volume?: WithDefault<Double, 1.0>;
+  loop?: WithDefault<boolean, false>;
+  poster?: string;
   onFullscreenChange?: BubblingEventHandler<FullscreenChangeEvent> | null;
   onProgress?: BubblingEventHandler<ProgressEvent>;
   onLoad?: BubblingEventHandler<LoadEvent>;
   onVideoError?: BubblingEventHandler<ErrorEvent>;
   onBuffer?: BubblingEventHandler<BufferEvent>;
   onEnd?: BubblingEventHandler<null>;
+  onPlaybackRateChange?: BubblingEventHandler<PlaybackRateChangeEvent>;
+  onUnsupportedVideo?: BubblingEventHandler<UnsupportedVideoEvent>;
 }
 
 export default codegenNativeComponent<NativeProps>(

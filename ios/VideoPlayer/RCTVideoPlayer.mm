@@ -69,8 +69,11 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
 
 #pragma mark - RCTVideoPlayer
 
+class RCTVideoPlayerObserverImpl;
+
 @interface RCTVideoPlayer () <RCTVideoPlayerViewProtocol, SubtitleManagerDelegate, MediaSessionManagerDelegate, AVPictureInPictureControllerDelegate> {
     std::unique_ptr<PlayerCore::PlayerStateCoordinator> _coordinator;
+    std::shared_ptr<RCTVideoPlayerObserverImpl> _coordinatorObserver;
     AVPictureInPictureController *_pipController;
 }
 
@@ -91,8 +94,59 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
 @property (nonatomic, strong) ThumbnailProvider *thumbnailProvider;
 @property (nonatomic, strong, nullable) MediaSessionManager *mediaSessionManager;
 @property (nonatomic, strong, nullable) id timeObserverToken;
+@property (nonatomic, strong, nullable) UIImageView *posterView;
+@property (nonatomic, assign) BOOL hasEmittedLoad;
+@property (nonatomic, assign) BOOL hasEmittedEnd;
+@property (nonatomic, assign) BOOL lastEmittedBuffering;
+
+- (void)handleCoordinatorStateChanged:(PlayerCore::PlaybackState)newState;
+- (void)handleCoordinatorTimeUpdated:(double)currentTime duration:(double)duration;
+- (void)emitVideoError:(int)code message:(NSString *)message;
 
 @end
+
+class RCTVideoPlayerObserverImpl : public PlayerCore::IPlayerStateObserver {
+public:
+  explicit RCTVideoPlayerObserverImpl(__weak RCTVideoPlayer *playerView)
+      : playerView_(playerView) {}
+  virtual ~RCTVideoPlayerObserverImpl() = default;
+
+  void onStateChanged(PlayerCore::PlaybackState newState,
+                      PlayerCore::PlaybackState /*oldState*/) override {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      RCTVideoPlayer *strongSelf = playerView_;
+      if (strongSelf) {
+        [strongSelf handleCoordinatorStateChanged:newState];
+      }
+    });
+  }
+
+  void onTimeUpdated(double currentTime, double duration) override {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      RCTVideoPlayer *strongSelf = playerView_;
+      if (strongSelf) {
+        [strongSelf handleCoordinatorTimeUpdated:currentTime duration:duration];
+      }
+    });
+  }
+
+  void onBufferUpdated(double /*bufferedTime*/, double /*percentage*/) override {}
+  void onMuteChanged(bool /*isMuted*/, float /*volume*/) override {}
+  void onPlaybackRateChanged(float /*rate*/) override {}
+  void onError(int errorCode, const std::string &message) override {
+    std::string msgCopy = message;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      RCTVideoPlayer *strongSelf = playerView_;
+      if (strongSelf) {
+        NSString *nsMsg = [NSString stringWithUTF8String:msgCopy.c_str()] ?: @"Playback error";
+        [strongSelf emitVideoError:errorCode message:nsMsg];
+      }
+    });
+  }
+
+private:
+  __weak RCTVideoPlayer *playerView_;
+};
 
 @implementation RCTVideoPlayer
 
@@ -116,8 +170,38 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
     _subtitleManager = [[SubtitleManager alloc] init];
     _subtitleManager.delegate = self;
     _thumbnailProvider = [[ThumbnailProvider alloc] init];
+    _posterView = [[UIImageView alloc] initWithFrame:self.bounds];
+    _posterView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    _posterView.contentMode = UIViewContentModeScaleAspectFit;
+    _posterView.clipsToBounds = YES;
+    _posterView.hidden = YES;
+    [self addSubview:_posterView];
   }
   return self;
+}
+
+- (void)loadPosterWithURLString:(nullable NSString *)posterStr {
+  if (!posterStr || posterStr.length == 0) {
+    self.posterView.image = nil;
+    self.posterView.hidden = YES;
+    return;
+  }
+  NSURL *posterUrl = [NSURL URLWithString:posterStr];
+  if (!posterUrl) return;
+  __weak RCTVideoPlayer *weakSelf = self;
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    NSData *data = [NSData dataWithContentsOfURL:posterUrl];
+    if (data) {
+      UIImage *img = [UIImage imageWithData:data];
+      dispatch_async(dispatch_get_main_queue(), ^{
+        RCTVideoPlayer *strongSelf = weakSelf;
+        if (strongSelf && img) {
+          strongSelf.posterView.image = img;
+          strongSelf.posterView.hidden = (strongSelf.player.timeControlStatus == AVPlayerTimeControlStatusPlaying);
+        }
+      });
+    }
+  });
 }
 
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
@@ -208,6 +292,11 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
     [self setAutoAdjustSafeAreaMode:newViewProps.autoAdjustSafeArea];
   }
 
+  // 10b. Custom layout prop update
+  if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->enableCustomLayout != newViewProps.enableCustomLayout || needsLoadVideo)) {
+    [self.controlsLayer setEnableCustomLayout:newViewProps.enableCustomLayout];
+  }
+
   // 11. Custom Icons JSON
   if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->icons != newViewProps.icons || needsLoadVideo)) {
     if (!newViewProps.icons.empty()) {
@@ -249,6 +338,9 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->showPlayPauseButton != newViewProps.showPlayPauseButton || needsLoadVideo)) {
     [self.controlsLayer setShowPlayPauseButton:newViewProps.showPlayPauseButton];
   }
+  if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->showSettingsButton != newViewProps.showSettingsButton || needsLoadVideo)) {
+    [self.controlsLayer setShowSettingsButton:newViewProps.showSettingsButton];
+  }
 
   // 14. Auto-hide timeout & Controls visibility
   if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->autoHideTimeout != newViewProps.autoHideTimeout || needsLoadVideo)) {
@@ -256,6 +348,25 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   }
   if (self.controlsLayer && (!oldViewPropsPtr || oldViewPropsPtr->controls != newViewProps.controls || needsLoadVideo)) {
     [self.controlsLayer setControlsAllowed:newViewProps.controls];
+  }
+
+  // 15. Muted & Volume
+  if (self.player && (!oldViewPropsPtr || oldViewPropsPtr->muted != newViewProps.muted)) {
+    self.player.muted = newViewProps.muted;
+  }
+  if (self.player && (!oldViewPropsPtr || oldViewPropsPtr->volume != newViewProps.volume)) {
+    self.player.volume = (float)newViewProps.volume;
+  }
+
+  // 16. Loop
+  if (self.adapter && (!oldViewPropsPtr || oldViewPropsPtr->loop != newViewProps.loop)) {
+    self.adapter.loop = newViewProps.loop;
+  }
+
+  // 17. Poster
+  if (!oldViewPropsPtr || oldViewPropsPtr->poster != newViewProps.poster) {
+    NSString *posterStr = !newViewProps.poster.empty() ? [NSString stringWithUTF8String:newViewProps.poster.c_str()] : nil;
+    [self loadPosterWithURLString:posterStr];
   }
 
   [super updateProps:props oldProps:oldProps];
@@ -304,6 +415,13 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   }
   _currentVideoUrl = [urlString copy];
 
+  if (self.lastEmittedBuffering) {
+    self.lastEmittedBuffering = NO;
+    [self emitBuffer:NO];
+  }
+  self.hasEmittedLoad = NO;
+  self.hasEmittedEnd = NO;
+
   [self cleanup];
 
   NSURL *url = [NSURL URLWithString:urlString];
@@ -348,6 +466,8 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
 
   // 1. Recreate Coordinator & Engine Adapter
   _coordinator = std::make_unique<PlayerCore::PlayerStateCoordinator>();
+  _coordinatorObserver = std::make_shared<RCTVideoPlayerObserverImpl>(self);
+  _coordinator->addObserver(_coordinatorObserver);
   self.adapter = [[AVPlayerAdapter alloc] initWithCoordinator:_coordinator.get()];
   [self.adapter configureHeaders:self.headers drmConfig:self.drmConfig];
   [self.adapter loadURL:url];
@@ -364,7 +484,8 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
     self.playerLayer.videoGravity = AVLayerVideoGravityResizeAspect;
   }
   self.playerLayer.zPosition = 0;
-  self.playerLayer.frame = self.bounds;
+  UIEdgeInsets insets = self.autoAdjustSafeArea ? self.safeAreaInsets : UIEdgeInsetsZero;
+  self.playerLayer.frame = UIEdgeInsetsInsetRect(self.bounds, insets);
   [self.layer addSublayer:self.playerLayer];
 
   // 3. Picture in Picture Controller Setup
@@ -400,6 +521,9 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
     NSTimeInterval duration = CMTimeGetSeconds(strongSelf.player.currentItem.duration);
     float rate = strongSelf.player.rate;
     NSString *title = strongSelf.controlsLayer.title ?: @"";
+    if (currentTime > 0.1 && strongSelf.posterView && !strongSelf.posterView.hidden) {
+      strongSelf.posterView.hidden = YES;
+    }
     [strongSelf.mediaSessionManager updateNowPlayingInfoWithTitle:title
                                                      currentTime:currentTime
                                                         duration:isnan(duration) ? 0 : duration
@@ -411,6 +535,27 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   };
   self.controlsLayer.onCaptionsToggleRequested = ^{
     [weakSelf.subtitleManager toggleSubtitles];
+  };
+  self.controlsLayer.onPlaybackRateSelected = ^(float rate) {
+    RCTVideoPlayer *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    NSTimeInterval duration = strongSelf.player.currentItem ? CMTimeGetSeconds(strongSelf.player.currentItem.duration) : 0;
+    [strongSelf.mediaSessionManager updateNowPlayingInfoWithTitle:strongSelf.controlsLayer.title
+                                                     currentTime:CMTimeGetSeconds(strongSelf.player.currentTime)
+                                                        duration:isnan(duration) ? 0 : duration
+                                                    playbackRate:rate];
+    [strongSelf emitPlaybackRateChange:rate];
+  };
+  self.controlsLayer.onResizeModeSelected = ^(NSString *mode) {
+    RCTVideoPlayer *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    if ([mode isEqualToString:@"cover"]) {
+      strongSelf.playerLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    } else if ([mode isEqualToString:@"stretch"]) {
+      strongSelf.playerLayer.videoGravity = AVLayerVideoGravityResize;
+    } else {
+      strongSelf.playerLayer.videoGravity = AVLayerVideoGravityResizeAspect;
+    }
   };
   [self.subtitleManager attachPlayerItem:self.player.currentItem];
 
@@ -424,12 +569,53 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
                                                                                  playerItem:item
                                                                                         url:url];
     dispatch_async(dispatch_get_main_queue(), ^{
+      if (!strongSelf.isFullscreenActive && strongSelf.playerLayer) {
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        UIEdgeInsets insets = strongSelf.autoAdjustSafeArea ? strongSelf.safeAreaInsets : UIEdgeInsetsZero;
+        strongSelf.playerLayer.frame = UIEdgeInsetsInsetRect(strongSelf.bounds, insets);
+        [CATransaction commit];
+      }
+      if (!strongSelf.player) {
+        return;
+      }
       [strongSelf.controlsLayer setTitle:resolvedInfo.title];
-      NSTimeInterval duration = CMTimeGetSeconds(item.duration);
+      CMTime itemDuration = item.duration;
+      NSTimeInterval rawDuration = CMTimeGetSeconds(itemDuration);
+      double safeDuration = (CMTIME_IS_VALID(itemDuration) && !CMTIME_IS_INDEFINITE(itemDuration) && !isnan(rawDuration) && rawDuration > 0.0) ? rawDuration : 0.0;
+      if (!strongSelf.hasEmittedLoad) {
+        strongSelf.hasEmittedLoad = YES;
+        CGSize videoSize = item.presentationSize;
+        if (videoSize.width <= 0 || videoSize.height <= 0) {
+          NSArray<AVAssetTrack *> *videoTracks = [item.asset tracksWithMediaType:AVMediaTypeVideo];
+          AVAssetTrack *firstTrack = videoTracks.firstObject;
+          if (firstTrack) {
+            CGSize transformed = CGSizeApplyAffineTransform(firstTrack.naturalSize, firstTrack.preferredTransform);
+            videoSize = CGSizeMake(fabs(transformed.width), fabs(transformed.height));
+          }
+        }
+        double natWidth = (!isnan(videoSize.width) && videoSize.width > 0.0) ? videoSize.width : 0.0;
+        double natHeight = (!isnan(videoSize.height) && videoSize.height > 0.0) ? videoSize.height : 0.0;
+        [strongSelf emitLoadWithDuration:safeDuration width:natWidth height:natHeight];
+      }
       [strongSelf.mediaSessionManager updateNowPlayingInfoWithTitle:resolvedInfo.title
                                                        currentTime:CMTimeGetSeconds(strongSelf.player.currentTime)
-                                                          duration:isnan(duration) ? 0 : duration
+                                                          duration:safeDuration
                                                       playbackRate:strongSelf.player.rate];
+    });
+  };
+
+  self.adapter.onVideoTrackSupportDetermined = ^(BOOL hasVideo, BOOL isVideoSupported) {
+    RCTVideoPlayer *strongSelf = weakSelf;
+    if (!strongSelf) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (hasVideo && !isVideoSupported) {
+        [strongSelf.controlsLayer setVideoTrackSupported:NO];
+        [strongSelf emitUnsupportedVideo:YES reason:@"Video codec not supported by OS"];
+        [strongSelf emitVideoError:1001 message:@"Video format not supported by OS. Playing audio only."];
+      } else {
+        [strongSelf.controlsLayer setVideoTrackSupported:YES];
+      }
     });
   };
   [self.controlsLayer setFullscreen:props.fullscreen];
@@ -453,10 +639,19 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   [self.controlsLayer setShowRewindButton:props.showRewindButton];
   [self.controlsLayer setShowForwardButton:props.showForwardButton];
   [self.controlsLayer setShowPlayPauseButton:props.showPlayPauseButton];
+  [self.controlsLayer setShowSettingsButton:props.showSettingsButton];
   if (props.autoHideTimeout > 0) {
     [self.controlsLayer setAutoHideTimeoutMs:props.autoHideTimeout];
   }
   [self.controlsLayer setControlsAllowed:props.controls];
+
+  self.player.muted = props.muted;
+  self.player.volume = (float)props.volume;
+  self.adapter.loop = props.loop;
+  if (!props.poster.empty()) {
+    NSString *posterStr = [NSString stringWithUTF8String:props.poster.c_str()];
+    [self loadPosterWithURLString:posterStr];
+  }
 
   // Auto-resolve title (explicit prop or URL slug fallback)
   NSString *explicitTitle = !props.title.empty() ? [NSString stringWithUTF8String:props.title.c_str()] : nil;
@@ -639,14 +834,131 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
   }
 }
 
+- (void)emitUnsupportedVideo:(BOOL)unsupported reason:(NSString *)reason {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnUnsupportedVideo event;
+    event.hasVideo = true;
+    event.isVideoSupported = !unsupported;
+    event.reason = reason ? reason.UTF8String : "";
+    videoPlayerEventEmitter->onUnsupportedVideo(event);
+  }
+}
+
+- (void)emitVideoError:(int)code message:(NSString *)message {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnVideoError event;
+    event.code = code;
+    event.message = message ? message.UTF8String : "";
+    videoPlayerEventEmitter->onVideoError(event);
+  }
+}
+
+- (void)handleCoordinatorStateChanged:(PlayerCore::PlaybackState)newState {
+  BOOL isNowBuffering = (newState == PlayerCore::PlaybackState::Buffering);
+  if (isNowBuffering != self.lastEmittedBuffering) {
+    self.lastEmittedBuffering = isNowBuffering;
+    [self emitBuffer:isNowBuffering];
+  }
+
+  if (newState == PlayerCore::PlaybackState::Ended) {
+    if (!self.adapter.loop && !self.hasEmittedEnd) {
+      self.hasEmittedEnd = YES;
+      [self emitEnd];
+    }
+  } else {
+    self.hasEmittedEnd = NO;
+  }
+}
+
+- (void)handleCoordinatorTimeUpdated:(double)currentTime duration:(double)duration {
+  double safeCurrent = (!isnan(currentTime) && currentTime >= 0.0) ? currentTime : 0.0;
+  double safeDuration = (!isnan(duration) && duration >= 0.0) ? duration : 0.0;
+  if (safeCurrent <= 0.0 && safeDuration <= 0.0) {
+    return;
+  }
+  double playable = 0.0;
+  if (_coordinator) {
+    double buffered = _coordinator->getSnapshot().bufferedTime;
+    if (!isnan(buffered) && buffered >= 0.0) {
+      playable = buffered;
+    }
+  }
+  [self emitProgressWithCurrentTime:safeCurrent duration:safeDuration playableDuration:playable];
+}
+
+- (void)emitProgressWithCurrentTime:(double)currentTime
+                           duration:(double)duration
+                   playableDuration:(double)playableDuration {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnProgress event;
+    event.currentTime = currentTime;
+    event.duration = duration;
+    event.playableDuration = playableDuration;
+    videoPlayerEventEmitter->onProgress(event);
+  }
+}
+
+- (void)emitLoadWithDuration:(double)duration width:(double)width height:(double)height {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnLoad event;
+    event.duration = duration;
+    event.naturalSize.width = width;
+    event.naturalSize.height = height;
+    videoPlayerEventEmitter->onLoad(event);
+  }
+}
+
+- (void)emitBuffer:(BOOL)isBuffering {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnBuffer event;
+    event.isBuffering = (bool)isBuffering;
+    videoPlayerEventEmitter->onBuffer(event);
+  }
+}
+
+- (void)emitEnd {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnEnd event;
+    videoPlayerEventEmitter->onEnd(event);
+  }
+}
+
+- (void)emitPlaybackRateChange:(float)rate {
+  if (_eventEmitter) {
+    auto videoPlayerEventEmitter = std::static_pointer_cast<VideoPlayerEventEmitter const>(_eventEmitter);
+    VideoPlayerEventEmitter::OnPlaybackRateChange event;
+    event.rate = (double)rate;
+    videoPlayerEventEmitter->onPlaybackRateChange(event);
+  }
+}
+
 - (void)safeAreaInsetsDidChange {
   [super safeAreaInsetsDidChange];
   [self setNeedsLayout];
 }
 
+- (void)updateLayoutMetrics:(const facebook::react::LayoutMetrics &)layoutMetrics
+           oldLayoutMetrics:(const facebook::react::LayoutMetrics &)oldLayoutMetrics {
+  [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+
+  if (!self.isFullscreenActive && self.playerLayer) {
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    UIEdgeInsets insets = self.autoAdjustSafeArea ? self.safeAreaInsets : UIEdgeInsetsZero;
+    self.playerLayer.frame = UIEdgeInsetsInsetRect(self.bounds, insets);
+    [CATransaction commit];
+  }
+}
+
 - (void)layoutSubviews {
   [super layoutSubviews];
-  if (!self.isFullscreenActive) {
+  if (!self.isFullscreenActive && self.playerLayer) {
     UIEdgeInsets insets = self.autoAdjustSafeArea ? self.safeAreaInsets : UIEdgeInsetsZero;
     CGRect safeBounds = UIEdgeInsetsInsetRect(self.bounds, insets);
     [CATransaction begin];
@@ -719,6 +1031,11 @@ static UIInterfaceOrientationMask sSupportedOrientationMask = UIInterfaceOrienta
     [self.controlsLayer removeFromSuperview];
     self.controlsLayer = nil;
   }
+
+  if (_coordinator && _coordinatorObserver) {
+    _coordinator->removeObserver(_coordinatorObserver);
+  }
+  _coordinatorObserver = nullptr;
 
   if (self.playerLayer) {
     self.playerLayer.player = nil;
@@ -843,6 +1160,9 @@ restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL 
   _currentVideoUrl = nil;
   self.headers = nil;
   self.drmConfig = nil;
+  self.hasEmittedLoad = NO;
+  self.hasEmittedEnd = NO;
+  self.lastEmittedBuffering = NO;
   static const auto defaultProps = std::make_shared<const VideoPlayerProps>();
   _props = defaultProps;
 }

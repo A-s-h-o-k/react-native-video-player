@@ -4,18 +4,24 @@
 # You can edit the include path and order by changing the proguardFiles
 # directive in build.gradle.
 
-# React Native & Fabric Component Props
--keep class com.player.** { *; }
+# React Native App Entrypoints, ViewManager & Fabric Annotations
+-keep public class com.player.MainApplication { *; }
+-keep public class com.player.MainActivity { *; }
+-keep public class com.player.ReactVideoPlayerPackage { *; }
+-keep public class com.player.ReactVideoPlayerManager { *; }
+-keep class com.facebook.react.viewmanagers.VideoPlayerManager* { *; }
+-keep @com.facebook.react.module.annotations.ReactModule class * { *; }
 -keepclassmembers class * {
     @com.facebook.react.uimanager.annotations.ReactProp <methods>;
     @com.facebook.react.uimanager.annotations.ReactPropGroup <methods>;
 }
 
-# JNI & C++ Bridge
+# JNI & C++ Bridge (including anonymous JNI callback objects inside PlayerStateCoordinator)
 -keepclasseswithmembernames class * {
     native <methods>;
 }
 -keep class com.player.core.PlayerStateCoordinator { *; }
-
-# Media3 ExoPlayer
--keep class androidx.media3.** { *; }
+-keep class com.player.core.PlayerStateCoordinator$* { *; }
+-keep class com.player.core.PlaybackState { *; }
+-keep class com.player.core.PlayerEngineBridge { *; }
+-keep class com.player.core.PlayerStateObserver { *; }
