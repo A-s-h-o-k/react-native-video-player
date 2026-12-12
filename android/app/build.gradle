@@ -73,18 +73,28 @@ def enableProguardInReleaseBuilds = true
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def includeHls = (findProperty("playerIncludeHls") ?: "true").toString().toBoolean()
+def includeDash = (findProperty("playerIncludeDash") ?: "true").toString().toBoolean()
+def fullExtractors = (findProperty("playerFullExtractors") ?: "false").toString().toBoolean()
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.player"
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "com.player"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        buildConfigField "boolean", "PLAYER_INCLUDE_HLS", "${includeHls}"
+        buildConfigField "boolean", "PLAYER_INCLUDE_DASH", "${includeDash}"
+        buildConfigField "boolean", "PLAYER_FULL_EXTRACTORS", "${fullExtractors}"
         externalNativeBuild {
             cmake {
                 arguments "-DANDROID_STL=c++_shared"
@@ -145,9 +155,12 @@ dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
     implementation "androidx.media3:media3-exoplayer:$mediaVersion"
-    implementation "androidx.media3:media3-ui:$mediaVersion"
-    implementation "androidx.media3:media3-exoplayer-dash:$mediaVersion"
-    implementation "androidx.media3:media3-exoplayer-hls:$mediaVersion"
+    if (includeDash) {
+        implementation "androidx.media3:media3-exoplayer-dash:$mediaVersion"
+    }
+    if (includeHls) {
+        implementation "androidx.media3:media3-exoplayer-hls:$mediaVersion"
+    }
 
     if (hermesEnabled.toBoolean()) {
         implementation("com.facebook.react:hermes-android")

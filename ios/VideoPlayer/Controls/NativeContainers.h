@@ -34,6 +34,12 @@ NS_ASSUME_NONNULL_BEGIN
 /** Sets inner padding margins */
 - (void)setPaddingInsets:(UIEdgeInsets)insets;
 
+/** Applies optional card/pill background, corner radius, and border styling */
+- (void)setContainerBackgroundColor:(nullable UIColor *)backgroundColor
+                       cornerRadius:(CGFloat)cornerRadius
+                        borderColor:(nullable UIColor *)borderColor
+                        borderWidth:(CGFloat)borderWidth;
+
 @end
 
 #pragma mark - NativeColumn
@@ -52,16 +58,42 @@ NS_ASSUME_NONNULL_BEGIN
 /** Sets inner padding margins */
 - (void)setPaddingInsets:(UIEdgeInsets)insets;
 
+/** Applies optional card/pill background, corner radius, and border styling */
+- (void)setContainerBackgroundColor:(nullable UIColor *)backgroundColor
+                       cornerRadius:(CGFloat)cornerRadius
+                        borderColor:(nullable UIColor *)borderColor
+                        borderWidth:(CGFloat)borderWidth;
+
 @end
 
 #pragma mark - NativeCenterCluster
 
 /**
  * Centered horizontal cluster container tuned for hero center controls (Rewind, Play/Pause, Forward).
+ * Centers an internal horizontal UIStackView so parent columns never stretch or spread buttons apart.
  */
-@interface NativeCenterCluster : NativeRow
+@interface NativeCenterCluster : UIView
+
+/** Whether touches on transparent container space pass through to the underlying video surface (default: YES) */
+@property (nonatomic, assign) BOOL touchPassThrough;
+
+/** Spacing between cluster controls (default: 24.0) */
+@property (nonatomic, assign) CGFloat spacing;
+
+/** Vertical alignment inside cluster (default: UIStackViewAlignmentCenter) */
+@property (nonatomic, assign) UIStackViewAlignment alignment;
+
+/** Internal arranged subviews */
+@property (nonatomic, copy, readonly) NSArray<__kindof UIView *> *arrangedSubviews;
 
 - (instancetype)init;
+- (instancetype)initWithSpacing:(CGFloat)spacing;
+- (void)addArrangedSubview:(UIView *)view;
+- (void)setPaddingInsets:(UIEdgeInsets)insets;
+- (void)setContainerBackgroundColor:(nullable UIColor *)backgroundColor
+                       cornerRadius:(CGFloat)cornerRadius
+                        borderColor:(nullable UIColor *)borderColor
+                        borderWidth:(CGFloat)borderWidth;
 
 @end
 

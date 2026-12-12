@@ -4,8 +4,13 @@ import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import android.view.View
+import com.player.ui.controls.NativeButton
+import com.player.ui.controls.NativeTextLabel
+import com.player.ui.controls.NativeTimeLabel
+import com.player.ui.controls.NativeTimeLabelMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,214 +37,245 @@ class ControlLayerVisibilityTest {
 
     @Test
     fun testInitialVisibilityState() {
-        // Controls must be visible by default on initial mount
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
-        assertEquals(1.0f, controlLayer.topSection.alpha, 0.01f)
-        assertEquals(1.0f, controlLayer.centerSection.alpha, 0.01f)
-        assertEquals(1.0f, controlLayer.bottomSection.alpha, 0.01f)
+        // Default Template must be mounted and visible by default on initial mount
+        val root = controlLayer.activeLayoutResult?.rootView
+        assertNotNull("Active layout root must exist on mount", root)
+        assertEquals(View.VISIBLE, root?.visibility)
+        assertEquals(1.0f, root?.alpha ?: 0f, 0.01f)
+        assertEquals(View.VISIBLE, controlLayer.topGradientView.visibility)
+        assertEquals(View.VISIBLE, controlLayer.bottomGradientView.visibility)
     }
 
     @Test
     fun testExplicitHideAndShowControls() {
-        // Hide controls non-animated
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.hideControls(animated = false)
-        assertEquals(View.GONE, controlLayer.topSection.visibility)
-        assertEquals(View.GONE, controlLayer.centerSection.visibility)
-        assertEquals(View.GONE, controlLayer.bottomSection.visibility)
+        assertEquals(View.GONE, root.visibility)
+        assertEquals(View.GONE, controlLayer.topGradientView.visibility)
+        assertEquals(View.GONE, controlLayer.bottomGradientView.visibility)
 
-        // Show controls non-animated
         controlLayer.showControls(animated = false)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
+        assertEquals(View.VISIBLE, controlLayer.topGradientView.visibility)
+        assertEquals(View.VISIBLE, controlLayer.bottomGradientView.visibility)
     }
 
     @Test
     fun testTapToToggleControls() {
-        // Initially visible -> toggle should hide
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.toggleControls()
         shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
-        assertEquals(View.GONE, controlLayer.topSection.visibility)
-        assertEquals(View.GONE, controlLayer.centerSection.visibility)
-        assertEquals(View.GONE, controlLayer.bottomSection.visibility)
+        assertEquals(View.GONE, root.visibility)
 
-        // Currently hidden -> toggle should show
         controlLayer.toggleControls()
         shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
     }
 
     @Test
     fun testAutoHideLifecycleWhilePlaying() {
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.setPlaying(true)
         assertTrue(controlLayer.isPlaying)
+        assertEquals(View.VISIBLE, root.visibility)
 
-        // Ensure controls are visible initially
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-
-        // Fast forward 2.5 seconds (half of 5s timeout) -> must still be visible
+        // Halfway through auto-hide (2.5s) -> still visible
         shadowOf(Looper.getMainLooper()).idleFor(2500, TimeUnit.MILLISECONDS)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
 
-        // Fast forward remaining 2.5s + 300ms fade animation -> controls must be GONE
+        // After 5s + fade -> hidden
         shadowOf(Looper.getMainLooper()).idleFor(2800, TimeUnit.MILLISECONDS)
-        assertEquals(View.GONE, controlLayer.topSection.visibility)
-        assertEquals(View.GONE, controlLayer.centerSection.visibility)
-        assertEquals(View.GONE, controlLayer.bottomSection.visibility)
+        assertEquals(View.GONE, root.visibility)
     }
 
     @Test
     fun testPauseImmunityControlsNeverAutoHideWhenPaused() {
-        // Start playing then pause
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.setPlaying(true)
         controlLayer.setPlaying(false)
         assertFalse(controlLayer.isPlaying)
+        assertEquals(View.VISIBLE, root.visibility)
 
-        // Controls must be forced visible on pause
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-
-        // Fast-forward 10,000ms (twice the auto-hide timeout)
         shadowOf(Looper.getMainLooper()).idleFor(10000, TimeUnit.MILLISECONDS)
-
-        // PAUSE IMMUNITY: Controls MUST remain visible
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
     }
 
     @Test
-    fun testScrubImmunityControlsNeverAutoHideDuringScrubbing() {
-        controlLayer.setPlaying(true)
+    fun testScrubImmunityAndLiveTimeSync() {
+        val root = controlLayer.activeLayoutResult?.rootView!!
+        val timeLabel = controlLayer.activeLayoutResult?.getControl<NativeTimeLabel>("label_current_time")!!
+        controlLayer.updateTime(10.0, 120.0)
+        assertEquals("00:10", timeLabel.textView.text.toString())
 
-        // User touches seek bar to begin scrubbing
+        controlLayer.setPlaying(true)
         controlLayer.onScrubStarted()
 
-        // Fast-forward 10,000ms while user is scrubbing
+        // Scrubbing while active updates time label and freezes auto-hide
+        controlLayer.onScrubbing(45.0)
+        assertEquals("00:45", timeLabel.textView.text.toString())
+
         shadowOf(Looper.getMainLooper()).idleFor(10000, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, root.visibility)
 
-        // SCRUB IMMUNITY: Controls MUST remain visible during scrub
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
-
-        // User releases thumb -> auto-hide should resume
+        // Releasing thumb resumes auto-hide
         controlLayer.onScrubEnded(45.0)
         shadowOf(Looper.getMainLooper()).idleFor(5300, TimeUnit.MILLISECONDS)
-        assertEquals(View.GONE, controlLayer.topSection.visibility)
+        assertEquals(View.GONE, root.visibility)
+    }
+
+    @Test
+    fun testTimeLabelTapToToggleResetsAutoHideTimer() {
+        val root = controlLayer.activeLayoutResult?.rootView!!
+        val timeLabel = controlLayer.activeLayoutResult?.getControl<NativeTimeLabel>("label_current_time")!!
+        controlLayer.updateTime(30.0, 100.0)
+        controlLayer.setPlaying(true)
+
+        // Advance 4s (1s before auto-hide)
+        shadowOf(Looper.getMainLooper()).idleFor(4000, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, root.visibility)
+
+        // Tap time label -> toggles mode AND resets 5s timer via onInteractionOccurred
+        timeLabel.performClick()
+        assertEquals(NativeTimeLabelMode.REMAINING, timeLabel.mode)
+
+        // Advance 3s (would have hidden at +1s if timer hadn't reset)
+        shadowOf(Looper.getMainLooper()).idleFor(3000, TimeUnit.MILLISECONDS)
+        assertEquals(View.VISIBLE, root.visibility)
+
+        // Advance past new 5s window -> hides cleanly
+        shadowOf(Looper.getMainLooper()).idleFor(2500, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, root.visibility)
     }
 
     @Test
     fun testSettingsMenuImmunityControlsStayVisibleWhenMenuOpen() {
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.setPlaying(true)
 
-        // Open settings menu and let presentation animation settle
         controlLayer.onSettingsClicked()
         shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
         assertTrue(controlLayer.settingsMenu.isPresented)
 
-        // Fast-forward 10,000ms with menu open
         shadowOf(Looper.getMainLooper()).idleFor(10000, TimeUnit.MILLISECONDS)
-
-        // Menu card and sections must remain visible
         assertEquals(View.VISIBLE, controlLayer.settingsMenu.visibility)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
     }
 
     @Test
-    fun testBufferingSpinnerVisibility() {
+    fun testBufferingSpinnerAndUnsupportedCardVisibility() {
         assertEquals(View.GONE, controlLayer.bufferingSpinner.visibility)
-
         controlLayer.setBuffering(true)
         assertEquals(View.VISIBLE, controlLayer.bufferingSpinner.visibility)
-
         controlLayer.setBuffering(false)
         assertEquals(View.GONE, controlLayer.bufferingSpinner.visibility)
-    }
 
-    @Test
-    fun testUnsupportedVideoCardVisibility() {
         assertEquals(View.GONE, controlLayer.unsupportedVideoCard.visibility)
-
         controlLayer.setVideoTrackSupported(false)
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         assertEquals(View.VISIBLE, controlLayer.unsupportedVideoCard.visibility)
-
         controlLayer.setVideoTrackSupported(true)
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         assertEquals(View.GONE, controlLayer.unsupportedVideoCard.visibility)
     }
 
     @Test
-    fun testCustomLayoutToggleVisibility() {
-        // By default, custom layout is disabled
-        assertFalse(controlLayer.isCustomLayoutEnabled)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
+    fun testRuntimePropParityAndTemplateSwitching() {
+        // Set runtime props on Default Template
+        controlLayer.setTitle("Big Buck Bunny")
+        controlLayer.setShowFullscreenButton(true)
+        controlLayer.setShowRewindButton(false)
+        controlLayer.setCaptionsVisible(false)
 
-        // Enable custom layout
+        val defaultRes = controlLayer.defaultLayoutResult!!
+        assertEquals("Big Buck Bunny", defaultRes.getControl<NativeTextLabel>("video_title")?.text)
+        assertEquals(View.VISIBLE, defaultRes.getControl<NativeButton>("btn_fullscreen")?.visibility)
+        assertEquals(View.GONE, defaultRes.getControl<NativeButton>("btn_rewind")?.visibility)
+        assertEquals(View.GONE, defaultRes.getControl<NativeButton>("btn_captions")?.visibility)
+
+        // Toggle fullscreen state -> flips accessibility label on fullscreen button
+        controlLayer.setFullscreen(true)
+        assertEquals("Exit fullscreen", defaultRes.getControl<NativeButton>("btn_fullscreen")?.contentDescription)
+
+        // Switch to Custom Template -> Default hides, Custom mounts & inherits all state
         controlLayer.setEnableCustomLayout(true)
         assertTrue(controlLayer.isCustomLayoutEnabled)
-        val customRoot = controlLayer.customLayoutResult?.rootView
-        org.junit.Assert.assertNotNull("Custom layout root must be inflated", customRoot)
-        assertEquals(View.VISIBLE, customRoot?.visibility)
+        val customRes = controlLayer.customLayoutResult!!
+        assertEquals(View.GONE, defaultRes.rootView.visibility)
+        assertEquals(View.VISIBLE, customRes.rootView.visibility)
+        assertEquals("Big Buck Bunny", customRes.getControl<NativeTextLabel>("video_title")?.text)
+        assertEquals(View.VISIBLE, customRes.getControl<NativeButton>("btn_fullscreen")?.visibility)
+        assertEquals(View.GONE, customRes.getControl<NativeButton>("btn_rewind")?.visibility)
+        assertEquals("Exit fullscreen", customRes.getControl<NativeButton>("btn_fullscreen")?.contentDescription)
 
-        // Default turnkey sections must be GONE
-        assertEquals(View.GONE, controlLayer.topSection.visibility)
-        assertEquals(View.GONE, controlLayer.centerSection.visibility)
-        assertEquals(View.GONE, controlLayer.bottomSection.visibility)
+        // Update play state on Custom Template
+        val customPlayBtn = customRes.buttons.find { it.actionIdentifier == "player:togglePlay" }
+        assertNotNull(customPlayBtn)
+        controlLayer.setPlaying(playing = true, isEnded = false)
+        assertEquals("Pause", customPlayBtn?.contentDescription)
+        controlLayer.setPlaying(playing = false, isEnded = true)
+        assertEquals("Replay", customPlayBtn?.contentDescription)
 
-        // Disable custom layout: default sections restored, custom layout hidden
+        // Switch back to Default Template -> Custom hides, Default restores with latest state
         controlLayer.setEnableCustomLayout(false)
         assertFalse(controlLayer.isCustomLayoutEnabled)
-        assertEquals(View.GONE, customRoot?.visibility)
-        assertEquals(View.VISIBLE, controlLayer.topSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.centerSection.visibility)
-        assertEquals(View.VISIBLE, controlLayer.bottomSection.visibility)
+        assertEquals(View.GONE, customRes.rootView.visibility)
+        assertEquals(View.VISIBLE, defaultRes.rootView.visibility)
+        val defaultPlayBtn = defaultRes.buttons.find { it.actionIdentifier == "player:togglePlay" }
+        assertEquals("Replay", defaultPlayBtn?.contentDescription)
     }
 
     @Test
-    fun testCustomLayoutAutoHideLifecycle() {
-        controlLayer.setEnableCustomLayout(true)
-        val customRoot = controlLayer.customLayoutResult?.rootView
-        org.junit.Assert.assertNotNull(customRoot)
-        assertEquals(View.VISIBLE, customRoot?.visibility)
+    fun testMuteToggleCustomActionAndDynamicTitleFiltering() {
+        var capturedAction: String? = null
+        var capturedControlId: String? = null
+        controlLayer.onCustomActionRequested = { action, controlId ->
+            capturedAction = action
+            capturedControlId = controlId
+        }
 
+        // 1. Custom action routes cleanly up to JS listener
+        controlLayer.handleAction("custom:next_episode", "btn_next")
+        assertEquals("custom:next_episode", capturedAction)
+        assertEquals("btn_next", capturedControlId)
+
+        // 2. Mute toggle flips isMuted state
+        assertFalse(controlLayer.isMuted)
+        controlLayer.handleAction("player:toggleMute", "btn_mute")
+        assertTrue(controlLayer.isMuted)
+        controlLayer.setMuted(false)
+        assertFalse(controlLayer.isMuted)
+
+        // 3. Static text labels marked isDynamicTitle = false stay unaffected by setTitle
+        val titleLabel = controlLayer.activeLayoutResult?.getControl<NativeTextLabel>("video_title")!!
+        assertTrue(titleLabel.isDynamicTitle)
+        controlLayer.setTitle("Episode 2")
+        assertEquals("Episode 2", titleLabel.text)
+    }
+
+    @Test
+    fun testControlsAllowedAndCaptionsAutoHideParity() {
+        val root = controlLayer.activeLayoutResult?.rootView!!
         controlLayer.setPlaying(true)
-        assertTrue(controlLayer.isPlaying)
 
-        // Halfway through auto-hide (2.5s) -> still visible
+        // Captions tap resets 5s auto-hide timer (does not hold controls visible forever like SettingsMenu)
+        shadowOf(Looper.getMainLooper()).idleFor(4000, TimeUnit.MILLISECONDS)
+        controlLayer.onCaptionsClicked()
         shadowOf(Looper.getMainLooper()).idleFor(2500, TimeUnit.MILLISECONDS)
-        assertEquals(View.VISIBLE, customRoot?.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
+        shadowOf(Looper.getMainLooper()).idleFor(3000, TimeUnit.MILLISECONDS)
+        assertEquals(View.GONE, root.visibility)
 
-        // After 5s + 300ms fade -> custom layout must be GONE
-        shadowOf(Looper.getMainLooper()).idleFor(2800, TimeUnit.MILLISECONDS)
-        assertEquals(View.GONE, customRoot?.visibility)
-
-        // Tap to toggle -> custom layout must be VISIBLE again
+        // controlsAllowed=false hides overlay and blocks manual show/toggle
+        controlLayer.setControlsVisible(false)
+        assertEquals(View.GONE, controlLayer.visibility)
+        controlLayer.showControls(animated = false)
+        assertEquals(View.GONE, controlLayer.visibility)
         controlLayer.toggleControls()
-        assertEquals(View.VISIBLE, customRoot?.visibility)
-    }
+        assertEquals(View.GONE, controlLayer.visibility)
 
-    @Test
-    fun testCustomLayoutPlayStateUpdates() {
-        controlLayer.setEnableCustomLayout(true)
-        val playBtn = controlLayer.customLayoutResult?.buttons?.find { it.actionIdentifier == "player:togglePlay" }
-        org.junit.Assert.assertNotNull("Play button must be present in custom layout", playBtn)
-
-        // When paused initially
-        assertEquals("Play", playBtn?.contentDescription)
-
-        // When playing
-        controlLayer.setPlaying(playing = true, isEnded = false)
-        assertEquals("Pause", playBtn?.contentDescription)
-
-        // When ended
-        controlLayer.setPlaying(playing = false, isEnded = true)
-        assertEquals("Replay", playBtn?.contentDescription)
+        // Re-enabling controlsAllowed restores controls and tapping
+        controlLayer.setControlsVisible(true)
+        assertEquals(View.VISIBLE, controlLayer.visibility)
+        assertEquals(View.VISIBLE, root.visibility)
     }
 }

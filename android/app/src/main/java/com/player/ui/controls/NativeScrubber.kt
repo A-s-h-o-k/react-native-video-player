@@ -5,6 +5,9 @@ import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ClipDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.util.AttributeSet
 import android.util.TypedValue
@@ -38,6 +41,19 @@ class NativeScrubber @JvmOverloads constructor(
     }
 
     var durationSeconds: Double = 0.0
+    var trackHeightDp: Float = 3f
+        set(value) {
+            field = value
+            applyTrackStyling()
+        }
+    var thumbDiameterDp: Float = 12f
+        set(value) {
+            field = value
+            if (!hasCustomThumb) {
+                applyDefaultThumb()
+            }
+        }
+    private var hasCustomThumb: Boolean = false
 
     var isScrubbing: Boolean = false
         private set
@@ -59,6 +75,8 @@ class NativeScrubber @JvmOverloads constructor(
 
         setupSeekBarListeners()
         setupAccessibility()
+        applyTrackStyling()
+        applyDefaultThumb()
         applyThemeTokens(NativeThemeSystem)
     }
 
@@ -135,9 +153,63 @@ class NativeScrubber @JvmOverloads constructor(
     override fun applyThemeTokens(theme: NativeThemeSystem) {
         super.applyThemeTokens(theme)
         seekBar.progressTintList = ColorStateList.valueOf(theme.accentColor)
-        seekBar.thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        if (!hasCustomThumb) {
+            applyDefaultThumb()
+            seekBar.thumbTintList = ColorStateList.valueOf(theme.accentColor)
+        }
         seekBar.secondaryProgressTintList = ColorStateList.valueOf(theme.bufferColor)
         seekBar.progressBackgroundTintList = ColorStateList.valueOf(theme.trackColor)
+    }
+
+    private fun applyTrackStyling() {
+        val heightPx = dpToPx(trackHeightDp.coerceAtLeast(1f)).coerceAtLeast(1)
+        val radius = heightPx / 2f
+        val bg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius
+            setColor(activeTheme.trackColor)
+        }
+        val secondary = ClipDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+                setColor(activeTheme.bufferColor)
+            },
+            Gravity.START,
+            ClipDrawable.HORIZONTAL
+        )
+        val progress = ClipDrawable(
+            GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = radius
+                setColor(activeTheme.accentColor)
+            },
+            Gravity.START,
+            ClipDrawable.HORIZONTAL
+        )
+        val layer = LayerDrawable(arrayOf(bg, secondary, progress)).apply {
+            setId(0, android.R.id.background)
+            setId(1, android.R.id.secondaryProgress)
+            setId(2, android.R.id.progress)
+            for (i in 0..2) {
+                setLayerHeight(i, heightPx)
+                setLayerGravity(i, Gravity.CENTER_VERTICAL)
+            }
+        }
+        seekBar.progressDrawable = layer
+    }
+
+    private fun applyDefaultThumb() {
+        hasCustomThumb = false
+        val diameterPx = dpToPx(thumbDiameterDp.coerceAtLeast(2f)).coerceAtLeast(2)
+        val thumbDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setSize(diameterPx, diameterPx)
+            setColor(activeTheme.accentColor)
+        }
+        seekBar.thumb = thumbDrawable
+        seekBar.thumbTintList = ColorStateList.valueOf(activeTheme.accentColor)
+        seekBar.thumbOffset = diameterPx / 2
     }
 
     fun setCustomThumb(source: String?) {
@@ -146,6 +218,8 @@ class NativeScrubber @JvmOverloads constructor(
                 val cleanPath = source.removePrefix("file://")
                 val bmp = BitmapFactory.decodeFile(cleanPath)
                 if (bmp != null) {
+                    hasCustomThumb = true
+                    seekBar.thumbTintList = null
                     seekBar.thumb = BitmapDrawable(resources, bmp)
                     return
                 }
@@ -154,11 +228,17 @@ class NativeScrubber @JvmOverloads constructor(
                     try {
                         val stream = URL(source).openStream()
                         val bmp = BitmapFactory.decodeStream(stream)
-                        if (bmp != null) {
-                            post { seekBar.thumb = BitmapDrawable(resources, bmp) }
+                        post {
+                            if (bmp != null) {
+                                hasCustomThumb = true
+                                seekBar.thumbTintList = null
+                                seekBar.thumb = BitmapDrawable(resources, bmp)
+                            } else {
+                                applyDefaultThumb()
+                            }
                         }
                     } catch (_: Exception) {
-                        // ignore fallback to default thumb
+                        post { applyDefaultThumb() }
                     }
                 }
                 return
@@ -167,12 +247,23 @@ class NativeScrubber @JvmOverloads constructor(
                 if (resId != 0) {
                     val drawable = androidx.core.content.ContextCompat.getDrawable(context, resId)
                     if (drawable != null) {
+                        hasCustomThumb = true
+                        seekBar.thumbTintList = null
                         seekBar.thumb = drawable
                         return
                     }
                 }
             }
         }
+        applyDefaultThumb()
+    }
+
+    private fun dpToPx(dp: Float): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            dp,
+            resources.displayMetrics
+        ).toInt()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

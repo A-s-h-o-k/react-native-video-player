@@ -33,15 +33,15 @@ export interface PlayerBehaviorConfig {
   skipInterval?: number;
   /** Controls overlay auto-hide inactivity timeout in milliseconds (default: 5000, 0 = always visible) */
   autoHideTimeout?: number;
-  /** Whether to display the rewind button in CenterSection (default: true) */
+  /** Whether to display the rewind button in the center controls (default: true) */
   showRewindButton?: boolean;
-  /** Whether to display the fast forward button in CenterSection (default: true) */
+  /** Whether to display the fast forward button in the center controls (default: true) */
   showForwardButton?: boolean;
   /** Whether to display the center play/pause button (default: true) */
   showPlayPauseButton?: boolean;
-  /** Whether to display the settings gear button in TopSection (default: true) */
+  /** Whether to display the settings gear button in the top bar (default: true) */
   showSettingsButton?: boolean;
-  /** Whether to display the fullscreen button in BottomSection (default: false) */
+  /** Whether to display the fullscreen button in the bottom bar (default: false) */
   showFullscreenButton?: boolean;
   /** Whether to display the native control overlay (default: true) */
   controls?: boolean;
@@ -75,10 +75,14 @@ export interface PlayerIcons {
   sliderThumb?: ImageSourcePropType | string;
   /** Custom icon for Back / Dismiss button */
   back?: ImageSourcePropType | string;
-  /** Custom icon for Closed Captions toggle */
+  /** Custom icon for Captions / Closed Captions toggle */
   captions?: ImageSourcePropType | string;
   /** Custom icon for Settings menu */
   settings?: ImageSourcePropType | string;
+  /** Custom icon for Muted speaker state (`player:toggleMute`) */
+  mute?: ImageSourcePropType | string;
+  /** Custom icon for Unmuted speaker state (`player:toggleMute`) */
+  unmute?: ImageSourcePropType | string;
 }
 
 export interface DrmOptions {
@@ -127,6 +131,11 @@ export interface UnsupportedVideoEvent {
   reason: string;
 }
 
+export interface VideoCustomActionEvent {
+  action: string;
+  controlId: string;
+}
+
 export interface VideoPlayerRef {
   /** Starts playback */
   play: () => void;
@@ -163,15 +172,13 @@ export interface VideoPlayerProps extends ViewProps {
   aspectRatio?: number | string;
   /** Seek playhead to specific second timestamp */
   seekTo?: number;
-  /** Icon dimension base size in points/dp */
-  iconSize?: number;
   /** Custom HTTP request headers for playlist manifest and segment chunk fetching */
   headers?: Record<string, string>;
   /** Hardware DRM configuration (FairPlay / Widevine) */
   drm?: DrmOptions;
   /** Controlled native fullscreen toggle */
   fullscreen?: boolean;
-  /** Whether to render the fullscreen toggle button in BottomSection (default: false) */
+  /** Whether to render the fullscreen toggle button in the bottom bar (default: false) */
   showFullscreenButton?: boolean;
   /** Smart safe area cutout clearance (default: true) */
   autoAdjustSafeArea?: boolean;
@@ -189,19 +196,19 @@ export interface VideoPlayerProps extends ViewProps {
   bufferColor?: string;
   /** Seek step interval in seconds for rewind and forward buttons (default: 15) */
   skipInterval?: number;
-  /** Whether to display the rewind button in CenterSection (default: true) */
+  /** Whether to display the rewind button in the center controls (default: true) */
   showRewindButton?: boolean;
-  /** Whether to display the fast forward button in CenterSection (default: true) */
+  /** Whether to display the fast forward button in the center controls (default: true) */
   showForwardButton?: boolean;
   /** Whether to display the center play/pause button (default: true) */
   showPlayPauseButton?: boolean;
-  /** Whether to display the settings gear button in TopSection (default: true) */
+  /** Whether to display the settings gear button in the top bar (default: true) */
   showSettingsButton?: boolean;
   /** Controls overlay auto-hide inactivity timeout in milliseconds (default: 5000, 0 = always visible) */
   autoHideTimeout?: number;
   /** Whether to display the native control overlay (default: true). Set false for headless/custom JSX overlays. */
   controls?: boolean;
-  /** Whether to enable the AOT-compiled custom native layout instead of the default turnkey sections (default: false) */
+  /** Whether to enable the AOT-compiled custom native layout (`player-layout.json`) instead of the compiled Default Template (`default-player-layout.json`) (default: false) */
   enableCustomLayout?: boolean;
   /** Fired when native fullscreen state changes */
   onFullscreenChange?: (event: { nativeEvent: { isFullscreen: boolean } }) => void;
@@ -231,6 +238,8 @@ export interface VideoPlayerProps extends ViewProps {
   onPlaybackRateChange?: (event: { nativeEvent: VideoPlaybackRateChangeEvent }) => void;
   /** Fired when video format/codec is not supported by the OS (audio-only fallback) */
   onUnsupportedVideo?: (event: { nativeEvent: UnsupportedVideoEvent }) => void;
+  /** Fired when a custom AOT layout button triggers a non-built-in action identifier (e.g. `custom:next_episode`) */
+  onCustomAction?: (event: { nativeEvent: VideoCustomActionEvent }) => void;
 }
 
 const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
@@ -265,6 +274,10 @@ const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       autoHideTimeout,
       controls,
       enableCustomLayout = false,
+      onScriptLoaded,
+      onScriptLoading,
+      onScriptError,
+      onError,
       onPlay,
       onPause,
       onFullscreenChange,
@@ -275,6 +288,7 @@ const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       onEnd,
       onPlaybackRateChange,
       onUnsupportedVideo,
+      onCustomAction,
       style,
       ...props
     },
@@ -336,7 +350,7 @@ const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
       ? { ...(baseConfig.icons || {}), ...(icons || {}) }
       : undefined;
 
-    const resolvedSkipInterval = skipInterval ?? baseConfig.behavior?.skipInterval ?? 10;
+    const resolvedSkipInterval = skipInterval ?? baseConfig.behavior?.skipInterval ?? 15;
     const resolvedAutoHideTimeout = autoHideTimeout ?? baseConfig.behavior?.autoHideTimeout ?? 5000;
     const resolvedShowRewindButton = showRewindButton ?? baseConfig.behavior?.showRewindButton ?? true;
     const resolvedShowForwardButton = showForwardButton ?? baseConfig.behavior?.showForwardButton ?? true;
@@ -385,6 +399,10 @@ const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         autoHideTimeout={resolvedAutoHideTimeout}
         controls={resolvedControls}
         enableCustomLayout={enableCustomLayout}
+        onScriptLoaded={onScriptLoaded}
+        onScriptLoading={onScriptLoading}
+        onScriptError={onScriptError}
+        onError={onError}
         onFullscreenChange={onFullscreenChange}
         onProgress={onProgress}
         onPlay={onPlay}
@@ -395,6 +413,7 @@ const VideoPlayerBase = forwardRef<VideoPlayerRef, VideoPlayerProps>(
         onVideoError={onVideoError}
         onPlaybackRateChange={onPlaybackRateChange}
         onUnsupportedVideo={onUnsupportedVideo}
+        onCustomAction={onCustomAction}
         {...props}
       />
     );

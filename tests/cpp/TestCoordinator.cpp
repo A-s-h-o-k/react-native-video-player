@@ -43,6 +43,7 @@ public:
     double lastCurrentTime = 0.0;
     double lastDuration = 0.0;
     double lastBufferedTime = 0.0;
+    int timeUpdateCount = 0;
     int errorCount = 0;
 
     void onStateChanged(PlaybackState newState, PlaybackState oldState) override {
@@ -53,6 +54,7 @@ public:
     void onTimeUpdated(double currentTime, double duration) override {
         lastCurrentTime = currentTime;
         lastDuration = duration;
+        timeUpdateCount++;
     }
     void onBufferUpdated(double bufferedTime, double /*percentage*/) override {
         lastBufferedTime = bufferedTime;
@@ -234,6 +236,43 @@ static void testConcurrencyThreadSafety() {
     std::cout << "  ✓ 8 concurrent threads executed safely under mutex locking." << std::endl;
 }
 
+static void testPausedSeekVolumeClampingAndLoopGuard() {
+    std::cout << "[Test 6] Paused Seek Time Notification, Volume Clamping & Loop Guard..." << std::endl;
+    PlayerStateCoordinator coordinator;
+    auto bridge = std::make_shared<MockEngineBridge>();
+    auto obs = std::make_shared<MockObserver>();
+    coordinator.setEngineBridge(bridge);
+    coordinator.addObserver(obs);
+
+    coordinator.notifyEngineState(PlaybackState::Loading);
+    coordinator.notifyEngineDuration(120.0);
+    coordinator.notifyEngineState(PlaybackState::Ready);
+    coordinator.notifyEngineState(PlaybackState::Paused);
+
+    int timeCountBeforeSeek = obs->timeUpdateCount;
+    coordinator.requestSeek(45.0);
+    assert(obs->timeUpdateCount > timeCountBeforeSeek);
+    assert(std::fabs(obs->lastCurrentTime - 45.0) < 0.001);
+    assert(std::fabs(bridge->lastSeekSeconds - 45.0) < 0.001);
+
+    coordinator.requestVolume(1.75f);
+    assert(std::fabs(coordinator.getSnapshot().volume - 1.0f) < 0.001f);
+    assert(std::fabs(bridge->lastVolume - 1.0f) < 0.001f);
+    coordinator.requestVolume(-0.25f);
+    assert(std::fabs(coordinator.getSnapshot().volume - 0.0f) < 0.001f);
+
+    coordinator.requestLoop(true);
+    assert(coordinator.getSnapshot().isLooping == true);
+    coordinator.notifyEngineState(PlaybackState::Playing);
+    coordinator.notifyEngineTime(119.8);
+    assert(coordinator.getSnapshot().state != PlaybackState::Ended);
+
+    coordinator.requestLoop(false);
+    coordinator.notifyEngineTime(119.8);
+    assert(coordinator.getSnapshot().state == PlaybackState::Ended);
+    std::cout << "  ✓ Paused seek updates, volume bounds, and loop end guard verified." << std::endl;
+}
+
 int main() {
     std::cout << "==================================================" << std::endl;
     std::cout << "Running PlayerStateCoordinator C++ ASan Test Suite" << std::endl;
@@ -244,6 +283,7 @@ int main() {
     testThreePhaseScrubbingLifecycle();
     testObserverAutoPruning();
     testConcurrencyThreadSafety();
+    testPausedSeekVolumeClampingAndLoopGuard();
 
     std::cout << "==================================================" << std::endl;
     std::cout << "ALL C++ TESTS PASSED CLEANLY (0 ASan/TSan Violations)" << std::endl;

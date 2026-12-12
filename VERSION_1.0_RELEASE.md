@@ -20,7 +20,7 @@ To deliver a production-ready v1.0.0 player, the following subsystems were requi
 | **Shared C++ Core** | • Pure C++17 thread-safe state machine (`Idle`, `Loading`, `Ready`, `Playing`, `Paused`, `Buffering`, `Ended`, `Error`).<br>• Mutex-guarded 3-phase scrub engine (`startScrubbing`, `scrubTo`, `endScrubbing`) with time clamping.<br>• Thread-safe `std::weak_ptr<IPlayerStateObserver>` observer registry with auto-pruning.<br>• Outbound `IPlaybackEngineBridge` interface. |
 | **iOS / tvOS Engine** | • `AVPlayer` + `AVPlayerLayer` via `AVPlayerAdapter`.<br>• KVO on `timeControlStatus` and `currentItem.status`.<br>• Main-looper periodic time observer.<br>• Playhead-aware buffer reporting with 30s forward buffer limit.<br>• Low-latency live stream configuration (`configuredTimeOffsetFromLive = 2.0s`).<br>• Timed in-stream metadata extraction via `AVPlayerItemMetadataOutput`.<br>• Network telemetry (chunk ping and bitrate) via `AVPlayerItemAccessLog`. |
 | **Android Engine** | • `androidx.media3.exoplayer.ExoPlayer` + `PlayerView` via `BasePlayer`.<br>• `DefaultLoadControl` configured with 1s preroll, 15s min, 30s max, and `prioritizeTimeOverSizeThresholds(true)`.<br>• Default controller suppression (`useController = false`, `controllerAutoShow = false`).<br>• Bi-directional JNI bridge (`PlayerStateCoordinatorJni.cpp`) connecting Kotlin facade to C++ core.<br>• `AnalyticsListener` capturing chunk transfer RTT/ping and throughput in bps. |
-| **Native Controls Overlay** | • Master container (`ControlLayer`) mounted directly over video surface.<br>• TopSection: Back button, title label, captions/settings actions.<br>• CenterSection: Rewind 15s, Play/Pause toggle with Ended Replay state, Forward 15s.<br>• BottomSection: Elapsed time, 60fps dual-track scrubber (with buffer visualization), duration, fullscreen toggle.<br>• Smart 5-second auto-hide with pause and scrub immunity.<br>• Base `CommonButton` primitive with HIG 44×44pt (iOS) and Material 48×48dp (Android) minimum touch targets. |
+| **Native Controls Overlay & Unified AOT Layouts** | • Master container (`ControlLayer`) mounted 1:1 over video surface, modularized via `ControlLayerState` + `PlaybackControlsBinder`, `ChromeControlsBinder`, `TimelineBinder`, and `SettingsMenuCoordinator`.<br>• Unified AOT template engine (`src/default-player-layout.json` $\to$ `GeneratedPlayerLayout.*`) replacing standalone `TopSection`/`CenterSection`/`BottomSection` with `top_bar`, `center_controls`, and `bottom_bar` zones.<br>• Option B extensions: `buttonsByAction` $O(1)$ lookup, partial `"sections"` overrides, pill/card container styling, static `"text"` vs. dynamic `"title"`, `"player:toggleMute"`, and Fabric `onCustomAction`.<br>• Smart 5-second auto-hide with pause, scrub, and menu immunity.<br>• `NativeBaseControl` / `CommonButton` primitives with HIG 44×44pt (iOS) and Material 48×48dp (Android) minimum touch targets. |
 | **Networking & DRM** | • Custom HTTP header injection on manifests and segment chunks.<br>• Apple FairPlay Streaming (`AVContentKeySession` SPC <-> CKC exchange).<br>• Google Widevine Modular L1/TEE hardware decryption and L3 software fallback with non-HTTPS license URL guard.<br>• Dynamic bearer token update via `updateAuthToken` *(automatic 401 retry `[PLANNED]` for v2.0)*. |
 | **Customizable Controls & JSON Bundling** | • Complete replacement of all control icons (play, pause, replay, rewind, forward, fullscreen) and custom slider thumb notch.<br>• Timeline & thumb tinting (`accentColor`, `trackColor`, `bufferColor`).<br>• Configurable skip intervals and auto-hide timing.<br>• Declarative JSON design tokens schema (`PlayerConfig`), Metro build-time bundling, and `readFromJson={true}` support. |
 | **OS Fullscreen & Insets** | • Android: `Theme_Black_NoTitleBar_Fullscreen` Dialog overlay with hardware back dismissal.<br>• iOS: Top-level `FullscreenPlayerContainerView` with single scene geometry rotation.<br>• Safe area insets and cutout management (`autoAdjustSafeArea`).<br>• Exact 16:9 content dimension parity on initial mount and fullscreen exit. |
@@ -42,10 +42,8 @@ Every item in the v1.0.0 scope is implemented, verified, and operational in the 
 - [x] [AVPlayerAdapter.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.h) & [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm): AVPlayer adapter, live low-latency edge, timed metadata, access log telemetry.
 - [x] [NetworkAuthManager.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.h) & [NetworkAuthManager.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.mm): FairPlay Streaming SPC <-> CKC exchange and header injection.
 - [x] [CommonButton.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.h) & [CommonButton.m](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.m): 44×44pt touch target, spring micro-interactions, VoiceOver.
-- [x] [TopSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.mm): Navigation and title bar with Dynamic Island clearance.
-- [x] [CenterSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.mm): Rewind 15s, Play/Pause/Replay toggle, Forward 15s.
-- [x] [BottomSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.mm): 60fps timeline scrubber, secondary buffer track, fullscreen toggle.
-- [x] [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm): Master container, 5s auto-hide with pause/scrub immunity, contrast scrims.
+- [x] [NativeButton.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeButton.mm), [NativeScrubber.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeScrubber.mm), [NativeTimeLabel.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeTimeLabel.mm), [NativeTextLabel.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeTextLabel.mm), [NativeContainers.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeContainers.mm), [NativeLayoutInflater.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeLayoutInflater.mm): Unified native primitives (`buttonsByAction` $O(1)$ index, `isDynamicTitle`, pill/card container styling).
+- [x] [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm), [ControlLayerState.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayerState.mm), [PlaybackControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/PlaybackControlsBinder.h), [ChromeControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ChromeControlsBinder.h), [TimelineBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TimelineBinder.h), [SettingsMenuCoordinator.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/SettingsMenuCoordinator.h): Modular master container & binders across Default and Custom AOT templates (`top_bar`, `center_controls`, `bottom_bar`, `player:toggleMute`, `onCustomActionRequested`).
 - [x] [MenuOverlayView.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/Menu/MenuOverlayView.mm): Data-driven frosted glass settings overlay with navigation stack, checkmarks, D-pad focus, and spring animation.
 - [x] [RCTVideoPlayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/RCTVideoPlayer.mm): Fabric root view component with top-level fullscreen overlay.
 
@@ -55,7 +53,8 @@ Every item in the v1.0.0 scope is implemented, verified, and operational in the 
 - [x] [BasePlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/BasePlayer.kt): Media3 ExoPlayer wrapper with DefaultLoadControl and size change notifications.
 - [x] [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt): Widevine L1/L3 (`licenseServerUrl` + `licenseUrl` fallback), HTTPS license validation, header injection.
 - [x] [CommonButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/CommonButton.kt): 48×48dp touch target, Material ripple, TalkBack.
-- [x] [TopSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/TopSection.kt), [CenterSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/CenterSection.kt), [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt): Android modular sections.
+- [x] [NativeButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeButton.kt), [NativeScrubber.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeScrubber.kt), [NativeTimeLabel.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeTimeLabel.kt), [NativeTextLabel.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeTextLabel.kt), [NativeContainers.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeContainers.kt), [NativeLayoutInflater.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layout/NativeLayoutInflater.kt): Unified native primitives (`buttonsByAction` $O(1)$ index, `isDynamicTitle`, pill/card container styling).
+- [x] [ControlLayerState.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/ControlLayerState.kt), [PlaybackControlsBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/PlaybackControlsBinder.kt), [ChromeControlsBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/ChromeControlsBinder.kt), [TimelineBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/TimelineBinder.kt), [SettingsMenuCoordinator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/SettingsMenuCoordinator.kt): Modular Kotlin binders replacing legacy standalone section views (`top_bar`, `center_controls`, `bottom_bar`, `player:toggleMute`, `onCustomActionRequested`).
 - [x] [MenuOverlayView.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/menu/MenuOverlayView.kt) & [MenuItem.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/menu/MenuItem.kt): Data-driven floating dark card settings overlay with navigation stack, checkmark accessories, and D-pad remote support.
 - [x] [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt): FrameLayout master overlay, auto-hide, ghost-tap prevention.
 - [x] [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt): Root Fabric view, fullscreen Dialog, safe area remeasurement.
@@ -66,9 +65,11 @@ Every item in the v1.0.0 scope is implemented, verified, and operational in the 
 - [x] [App.tsx](file:///Users/ashokammineni/video-player/new_2/Player/App.tsx): Interactive demo harness showcasing controls, safe-area toggling, and fullscreen.
 
 ### E. Verification Results
-- **TypeScript**: `npx tsc --noEmit` $\rightarrow$ **0 errors** (Exit code 0).
-- **Android Build**: `./android/gradlew -p android assembleDebug -x lint` $\rightarrow$ **`BUILD SUCCESSFUL`** (Exit code 0).
-- **iOS Build**: `xcodebuild -workspace ios/Player.xcworkspace -scheme Player build` $\rightarrow$ **`BUILD SUCCEEDED`** (Exit code 0).
+- **TypeScript / ESLint / Knip**: `npx tsc --noEmit && npm run lint && npm run lint:deadcode` $\rightarrow$ **0 errors / 0 issues** (Exit code 0).
+- **Jest**: `npm test -- --silent` $\rightarrow$ **5 suites, 29 tests passed**.
+- **C++ Core (ASan)**: `./scripts/test-cpp-asan.sh` $\rightarrow$ **5/5 tests passed**.
+- **Android Unit & Static Analysis**: `cd android && ./gradlew testDebugUnitTest detekt` $\rightarrow$ **`BUILD SUCCESSFUL`** (Detekt 0 issues; 4 Robolectric suites, 26 tests passed).
+- **iOS Build**: `xcodebuild -workspace ios/Player.xcworkspace -scheme Player -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build` $\rightarrow$ **`BUILD SUCCEEDED`** (Exit code 0).
 - **Pixel-Perfect Parity**: Verified with `uiautomator dump` on mount (`[0,90][1080,697]`) and post-fullscreen exit (`[0,90][1080,697]`).
 
 ---
@@ -96,18 +97,18 @@ graph TD
     subgraph v1_Done ["Version 1.0 (Completed & Stable)"]
         V1_Core["Shared C++ State Coordinator"]
         V1_Engines["AVPlayer & ExoPlayer Native Adapters"]
-        V1_UI["Native 60fps ControlLayer & Sections"]
+        V1_UI["Native 60fps ControlLayer, Binders & AOT Templates"]
         V1_DRM["FairPlay & Widevine DRM Subsystem"]
         V1_FS["Native Immersive Fullscreen & Safe Areas"]
+        V1_MediaSession["OS Media Sessions (MPRemoteCommandCenter / MediaSessionCompat)"]
     end
 
     subgraph v2_Roadmap ["Version 2.0 Roadmap (Planned)"]
         V2_Analytics["1. Analytics & Plugin Subsystem (CTA-2066)"]
-        V2_Layout["2. Declarative Custom Layout Builder (SDUI/AOT)"]
-        V2_MediaSession["3. OS Media Sessions & Siri/Google Assistant"]
-        V2_TVFocus["4. tvOS & Android TV 2D D-pad Focus Grid"]
-        V2_PiP["5. Picture-in-Picture (PiP) & Background Audio"]
-        V2_Codecs["6. Optional Pluggable Codecs & Decoders"]
+        V2_SDUI["2. Runtime OTA SDUI Layouts"]
+        V2_TVFocus["3. tvOS & Android TV 2D D-pad Focus Grid"]
+        V2_PiP["4. Picture-in-Picture (PiP) & Background Audio"]
+        V2_Codecs["5. Optional Pluggable Codecs & Decoders"]
     end
 
     v1_Done --> v2_Roadmap
@@ -119,24 +120,19 @@ graph TD
 - `AnalyticsCoordinator` engine with defensive `try/catch` plugin isolation.
 - Reference `ConsoleAnalyticsPlugin` & `HttpBeaconPlugin`.
 
-### 2. Declarative Custom Layout Builder ([layout_builder_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/layout_builder_arch.md))
-- 2-Pillar system: Turnkey Native vs Custom Layout Builder.
-- Schema specification (`LayoutNode`) supporting JSON and XML layouts.
-- Runtime Inflater (SDUI) for OTA updates and Build-Time AOT Compiler CLI (`scripts/compile-layout.ts`).
+### 2. Runtime OTA Server-Driven UI Extensions ([layout_builder_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/layout_builder_arch.md))
+- Build-time AOT layouts (`scripts/build-layout.js`, `src/default-player-layout.json`, `player-layout.json`, `enableCustomLayout`, `"sections"` partial overrides, pill containers, `"player:toggleMute"`, `onCustomAction`) are **completed** in v1.0.
+- Dynamic runtime OTA `layoutUrl` / XML inflation remains `[PLANNED]` for v2.0 (see [sdui_layout_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/sdui_layout_arch.md)).
 
-### 3. OS Media Sessions & Voice Assistant
-- iOS: `MPRemoteCommandCenter` and `MPNowPlayingInfoCenter` (lock screen widget, Siri commands).
-- Android: `MediaSessionCompat` and `PlaybackStateCompat` (Bluetooth controls, notification player, Google Assistant).
+### 3. Extended TV D-pad 2D Focus Grid & Voice Assistant
+- OS Media Sessions (`MPRemoteCommandCenter` / `MPNowPlayingInfoCenter` and `MediaSessionCompat`) are **completed** in v1.0.
+- tvOS `UIFocusGuide` and Android TV explicit `nextFocus*` 2D grid routing across unified zones (`top_bar`, `center_controls`, `bottom_bar`) remain `[PLANNED]`.
 
-### 4. TV D-pad 2D Focus Grid
-- tvOS `UIFocusGuide` for 2D focus traversal across Top, Center, and Bottom sections.
-- Android TV `nextFocus*` ID links across section views.
-
-### 5. Picture-in-Picture (PiP) & Background Audio
+### 4. Picture-in-Picture (PiP) & Background Audio
 - iOS: `AVPictureInPictureController` integration.
 - Android: `enterPictureInPictureMode()` Activity integration.
 
-### 6. Optional Pluggable Codecs & Fallback Decoder Engines ([pluggable_codecs_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/pluggable_codecs_arch.md))
+### 5. Optional Pluggable Codecs & Fallback Decoder Engines ([pluggable_codecs_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/pluggable_codecs_arch.md))
 - Build-time consumer opt-in so default installs keep minimal OS-native binary footprints (`AVPlayer` / `Media3`).
 - Android: Gradle feature flags wiring Media3 `DefaultRenderersFactory` extension renderers (`media3-decoder-av1`, `media3-decoder-vp9`, `media3-decoder-ffmpeg`).
 - iOS / tvOS: Optional `IPlaybackEngineBridge`-compatible fallback engine factory (e.g., `dav1d` XCFramework or BSD/LGPL software decoder engine) triggered before emitting `onUnsupportedVideo`.

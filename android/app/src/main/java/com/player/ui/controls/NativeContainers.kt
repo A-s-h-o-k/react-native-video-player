@@ -1,12 +1,40 @@
 package com.player.ui.controls
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.LinearLayout
+
+private fun applyContainerCardStyle(
+    view: ViewGroup,
+    backgroundColor: Int?,
+    cornerRadiusDp: Float,
+    borderColor: Int?,
+    borderWidthDp: Float
+) {
+    if (backgroundColor == null && cornerRadiusDp <= 0f && (borderColor == null || borderWidthDp <= 0f)) {
+        return
+    }
+    val density = view.resources.displayMetrics.density
+    val drawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        setColor(backgroundColor ?: Color.TRANSPARENT)
+        if (cornerRadiusDp > 0f) {
+            cornerRadius = cornerRadiusDp * density
+        }
+        if (borderWidthDp > 0f && borderColor != null) {
+            setStroke((borderWidthDp * density).toInt().coerceAtLeast(1), borderColor)
+        }
+    }
+    view.background = drawable
+    view.clipToOutline = cornerRadiusDp > 0f
+}
 
 /**
  * Flexible expanding spacer view that pushes adjacent items apart along the LinearLayout axis.
@@ -35,6 +63,8 @@ open class NativeRow @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     var touchPassThrough: Boolean = true
+    var spacingDp: Int = 0
+        private set
 
     init {
         orientation = HORIZONTAL
@@ -44,14 +74,33 @@ open class NativeRow @JvmOverloads constructor(
     }
 
     fun setSpacingDp(spacingDp: Int) {
-        val px = dpToPx(spacingDp)
-        dividerDrawable = null
-        showDividers = SHOW_DIVIDER_NONE
-        // Optional spacing can also be applied via margin on children
+        this.spacingDp = spacingDp
+        if (spacingDp > 0) {
+            val px = dpToPx(spacingDp)
+            dividerDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.TRANSPARENT)
+                setSize(px, 0)
+            }
+            showDividers = SHOW_DIVIDER_MIDDLE
+        } else {
+            dividerDrawable = null
+            showDividers = SHOW_DIVIDER_NONE
+        }
+        requestLayout()
     }
 
     fun setPaddingDp(leftDp: Int, topDp: Int, rightDp: Int, bottomDp: Int) {
         setPadding(dpToPx(leftDp), dpToPx(topDp), dpToPx(rightDp), dpToPx(bottomDp))
+    }
+
+    fun setContainerStyle(
+        backgroundColor: Int?,
+        cornerRadiusDp: Float = 0f,
+        borderColor: Int? = null,
+        borderWidthDp: Float = 0f
+    ) {
+        applyContainerCardStyle(this, backgroundColor, cornerRadiusDp, borderColor, borderWidthDp)
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean {
@@ -80,6 +129,8 @@ open class NativeColumn @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     var touchPassThrough: Boolean = true
+    var spacingDp: Int = 0
+        private set
 
     init {
         orientation = VERTICAL
@@ -89,11 +140,33 @@ open class NativeColumn @JvmOverloads constructor(
     }
 
     fun setSpacingDp(spacingDp: Int) {
-        // Optional spacing can be configured via dividers or layout margins
+        this.spacingDp = spacingDp
+        if (spacingDp > 0) {
+            val px = dpToPx(spacingDp)
+            dividerDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.TRANSPARENT)
+                setSize(0, px)
+            }
+            showDividers = SHOW_DIVIDER_MIDDLE
+        } else {
+            dividerDrawable = null
+            showDividers = SHOW_DIVIDER_NONE
+        }
+        requestLayout()
     }
 
     fun setPaddingDp(leftDp: Int, topDp: Int, rightDp: Int, bottomDp: Int) {
         setPadding(dpToPx(leftDp), dpToPx(topDp), dpToPx(rightDp), dpToPx(bottomDp))
+    }
+
+    fun setContainerStyle(
+        backgroundColor: Int?,
+        cornerRadiusDp: Float = 0f,
+        borderColor: Int? = null,
+        borderWidthDp: Float = 0f
+    ) {
+        applyContainerCardStyle(this, backgroundColor, cornerRadiusDp, borderColor, borderWidthDp)
     }
 
     override fun onTouchEvent(event: MotionEvent?): Boolean {
@@ -123,5 +196,6 @@ class NativeCenterCluster @JvmOverloads constructor(
 
     init {
         gravity = Gravity.CENTER
+        setSpacingDp(24)
     }
 }

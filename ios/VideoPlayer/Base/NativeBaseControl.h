@@ -52,6 +52,9 @@ typedef void (^NativeInteractionHandler)(__kindof NativeBaseControl *control);
 - (instancetype)initWithFrame:(CGRect)frame NS_DESIGNATED_INITIALIZER;
 - (nullable instancetype)initWithCoder:(NSCoder *)coder NS_DESIGNATED_INITIALIZER;
 
+/** Most recently applied theme tokens */
+@property (nonatomic, strong) NativeThemeSystem *activeTheme;
+
 /** Applies design tokens from the theme system. Subclasses override to update specific child views. */
 - (void)applyThemeTokens:(NativeThemeSystem *)theme NS_REQUIRES_SUPER;
 

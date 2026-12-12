@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -97,6 +99,69 @@ class ThumbnailProvider(private val context: Context) {
                     retriever.release()
                 } catch (_: Exception) {}
             }
+        }
+    }
+
+    fun loadImage(
+        imageUrl: String?,
+        headers: Map<String, String>?,
+        onLoaded: (Bitmap?) -> Unit
+    ) {
+        if (imageUrl.isNullOrBlank()) {
+            onLoaded(null)
+            return
+        }
+
+        val cacheKey = "img_$imageUrl"
+        memoryCache.get(cacheKey)?.let { cached ->
+            onLoaded(cached)
+            return
+        }
+
+        if (imageUrl.startsWith("file://") || imageUrl.startsWith("/")) {
+            val cleanPath = imageUrl.removePrefix("file://")
+            executor.execute {
+                val bmp = try { BitmapFactory.decodeFile(cleanPath) } catch (_: Exception) { null }
+                if (bmp != null) {
+                    memoryCache.put(cacheKey, bmp)
+                }
+                mainHandler.post { onLoaded(bmp) }
+            }
+            return
+        }
+
+        if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+            executor.execute {
+                var conn: HttpURLConnection? = null
+                val bmp = try {
+                    conn = (URL(imageUrl).openConnection() as? HttpURLConnection)?.apply {
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                        headers?.forEach { (k, v) -> setRequestProperty(k, v) }
+                    }
+                    conn?.inputStream?.use { stream -> BitmapFactory.decodeStream(stream) }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    conn?.disconnect()
+                }
+                if (bmp != null) {
+                    memoryCache.put(cacheKey, bmp)
+                }
+                mainHandler.post { onLoaded(bmp) }
+            }
+            return
+        }
+
+        val resId = context.resources.getIdentifier(imageUrl, "drawable", context.packageName)
+        if (resId != 0) {
+            val bmp = try { BitmapFactory.decodeResource(context.resources, resId) } catch (_: Exception) { null }
+            if (bmp != null) {
+                memoryCache.put(cacheKey, bmp)
+            }
+            onLoaded(bmp)
+        } else {
+            onLoaded(null)
         }
     }
 

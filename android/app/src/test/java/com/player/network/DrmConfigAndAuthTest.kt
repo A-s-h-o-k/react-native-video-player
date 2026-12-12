@@ -3,6 +3,16 @@ package com.player.network
 import android.app.Application
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.flv.FlvExtractor
+import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.ogg.OggExtractor
+import androidx.media3.extractor.ts.AdtsExtractor
+import androidx.media3.extractor.ts.TsExtractor
+import com.player.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -124,5 +134,33 @@ class DrmConfigAndAuthTest {
             "Expected no DrmConfiguration after resetting to clear playback",
             clearMediaItem.localConfiguration?.drmConfiguration
         )
+    }
+
+    @Test
+    fun `buildExtractorsFactory scopes extractors by default and honors full flag`() {
+        assertTrue("playerIncludeHls should default to true", BuildConfig.PLAYER_INCLUDE_HLS)
+        assertTrue("playerIncludeDash should default to true", BuildConfig.PLAYER_INCLUDE_DASH)
+        assertEquals(false, BuildConfig.PLAYER_FULL_EXTRACTORS)
+
+        val authManager = NetworkAuthManager()
+        val scoped = authManager.buildExtractorsFactory(useFullExtractors = false).createExtractors()
+        val scopedTypes = scoped.map { it::class.java }
+
+        assertEquals(
+            listOf(
+                Mp4Extractor::class.java,
+                FragmentedMp4Extractor::class.java,
+                MatroskaExtractor::class.java,
+                TsExtractor::class.java,
+                AdtsExtractor::class.java,
+                Mp3Extractor::class.java
+            ),
+            scopedTypes
+        )
+        assertEquals(false, scopedTypes.contains(FlvExtractor::class.java))
+        assertEquals(false, scopedTypes.contains(OggExtractor::class.java))
+
+        val fullFactory = authManager.buildExtractorsFactory(useFullExtractors = true)
+        assertTrue(fullFactory is DefaultExtractorsFactory)
     }
 }

@@ -6,9 +6,9 @@ The **Section Layout Architecture** defines the structure, hierarchy, and commun
 
 Instead of building a single, monolithic control overlay file, the controls are decomposed into **three modular, pluggable sections** managed by a master container (`ControlLayer`):
 
-1. **`TopSection`**: Header area for navigation, metadata, and secondary actions.
-2. **`CenterSection`**: Primary playback interaction zone (Rewind, Play/Pause, Fast Forward).
-3. **`BottomSection`**: Timeline zone for time tracking, progress scrubbing, and fullscreen toggles.
+1. **Top Zone (`top_bar` — previously `TopSection`)**: Header area for navigation, metadata, and secondary actions.
+2. **Center Zone (`center_controls` — previously `CenterSection`)**: Primary playback interaction zone (Rewind, Play/Pause, Fast Forward).
+3. **Bottom Zone (`bottom_bar` — previously `BottomSection`)**: Timeline zone for time tracking, progress scrubbing, and fullscreen toggles.
 
 ---
 
@@ -21,19 +21,19 @@ graph TD
         AutoHideTimer["Auto-Hide Inactivity Timer (5.0s)"]
         MasterStack["Vertical UIStackView / LinearLayout"]
 
-        subgraph Section_1 ["1. TopSection"]
+        subgraph Section_1 ["1. top_bar (Default AOT Zone)"]
             BackBtn["Back Button"]
             TitleLabel["Title / Episode Label"]
             ActionBtns["Settings / Audio / CC Buttons"]
         end
 
-        subgraph Section_2 ["2. CenterSection"]
+        subgraph Section_2 ["2. center_controls (Default AOT Zone)"]
             RewindBtn["Rewind Button (15s)"]
             PlayPauseBtn["Play / Pause Button (Large)"]
             ForwardBtn["Forward Button (15s)"]
         end
 
-        subgraph Section_3 ["3. BottomSection"]
+        subgraph Section_3 ["3. bottom_bar (Default AOT Zone)"]
             CurrentTime["Current Time Label (00:00)"]
             ScrubberBar["60fps Scrubber (UISlider / SeekBar)"]
             DurationTime["Duration Label (45:10)"]
@@ -69,9 +69,9 @@ graph TD
 
 | Section | Layout Type | Primary Contents | User Interaction & Events |
 | :--- | :--- | :--- | :--- |
-| **`TopSection`** | Horizontal Stack | • Back / Dismiss button<br>• Video title / episode subtitle<br>• Settings / CC / Audio track buttons | Tap back to exit, tap settings to open modal |
-| **`CenterSection`** | Horizontal Centered Stack | • Rewind (15s) `CommonButton`<br>• Play/Pause `CommonButton` (Large)<br>• Forward (15s) `CommonButton` | Immediate playback toggling and fixed-step seeking |
-| **`BottomSection`** | Horizontal Stack | • Current elapsed time<br>• High-precision native Scrubber bar<br>• Remaining / total duration<br>• Fullscreen toggle button (defaults to hidden, controlled via `showFullscreenButton`) | Real-time continuous scrub seeking, fullscreen toggle, and `onFullscreenChange` native events |
+| **`top_bar` (retired `TopSection`)** | Horizontal Stack (`NativeRow`) | • Back / Dismiss `NativeButton` (`btn_back`)<br>• Video title (`video_title` via `NativeTextLabel`)<br>• Captions (`btn_captions`) & Settings (`btn_settings`) | Tap back to exit, tap settings to open menu overlay |
+| **`center_controls` (retired `CenterSection`)** | Horizontal Centered Cluster (`NativeCenterCluster`) | • Rewind `NativeButton` (`btn_rewind`)<br>• Play/Pause `NativeButton` (`btn_play_pause`, Large)<br>• Forward `NativeButton` (`btn_forward`) | Immediate playback toggling and fixed-step seeking |
+| **`bottom_bar` (retired `BottomSection`)** | Horizontal Stack (`NativeRow`) | • Current elapsed `NativeTimeLabel` (`label_current_time`)<br>• High-precision `NativeScrubber` (`timeline_scrubber`)<br>• Duration `NativeTimeLabel` (`label_duration`)<br>• Fullscreen toggle `NativeButton` (`btn_fullscreen`, hidden until `showFullscreenButton`) | Real-time continuous scrub seeking, fullscreen toggle, and `onFullscreenChange` native events |
 
 ---
 
@@ -82,38 +82,32 @@ To prevent circular dependencies, tight coupling, and compiler errors, **section
 ```mermaid
 sequenceDiagram
     autonumber
-    participant Center as CenterSection
-    participant Layer as ControlLayer (implements CenterSectionDelegate)
-    participant Player as AVPlayer / ExoPlayer
+    participant Button as NativeButton ("player:togglePlay")
+    participant Layer as ControlLayer (Action Bus & Lifecycle)
+    participant Binder as PlaybackControlsBinder
+    participant Coordinator as PlayerStateCoordinator (C++)
 
-    Note over Center, Layer: User Taps Play/Pause or Step Button
-    Center->>Layer: [delegate centerSectionDidTapPlayPause:self]
+    Note over Button, Coordinator: User Taps Play/Pause Button
+    Button->>Layer: onTap -> handleAction("player:togglePlay", controlIdentifier)
     Layer->>Layer: Reset Auto-Hide Inactivity Timer (5.0s)
-    Layer->>Player: [player play] / [player pause]
-    Player-->>Layer: Playback State Updates (Playing / Paused)
-    Layer->>Center: [centerSection setPlaying:YES]
-    Center->>Center: Update CommonButton Icon to "pause.fill"
+    Layer->>Binder: handleAction / triggerTogglePlayPause(...)
+    Binder->>Coordinator: requestTogglePlayPause()
+    Coordinator-->>Layer: IPlayerStateObserver::onStateChanged(...)
+    Layer->>Binder: syncPlayState(state, activeLayoutResult)
+    Binder->>Binder: O(1) lookup via layout.buttonsForAction("player:togglePlay")
+    Binder-->>Button: Update icon & A11y label/hint
 ```
 
-### Delegation Protocols:
+### Modular Binder & Action Bus Architecture (Option B)
 
-#### iOS (`CenterSectionDelegate`)
-```objc
-@protocol CenterSectionDelegate <NSObject>
-- (void)centerSectionDidTapPlayPause:(CenterSection *)section;
-- (void)centerSection:(CenterSection *)section didTapRewind:(NSTimeInterval)seconds;
-- (void)centerSection:(CenterSection *)section didTapForward:(NSTimeInterval)seconds;
-@end
-```
+Previously, iOS (`CenterSectionDelegate`, `TopSectionDelegate`, `BottomSectionDelegate`) and Android (`CenterSectionListener`, `TopSectionListener`, `BottomSectionListener`) dispatched events separately per section. In the modularized Unified AOT architecture, `ControlLayer` holds shared overlay state in `ControlLayerState` and delegates view binding/syncing via `buttonsByAction` $O(1)$ lookup across 4 focused components:
 
-#### Android (`CenterSectionListener`)
-```kotlin
-interface CenterSectionListener {
-    fun onPlayPauseClicked()
-    fun onRewindClicked(seconds: Int = 15)
-    fun onForwardClicked(seconds: Int = 15)
-}
-```
+1. **`PlaybackControlsBinder`**: Binds and syncs `"player:togglePlay"` (Play/Pause/Replay), `"player:rewind15"`, `"player:forward15"`, `"player:toggleMute"` (`requestMute` + `onMuteChanged`), `skipInterval`, and `showRewind`/`Forward`/`PlayPauseButton`.
+2. **`ChromeControlsBinder`**: Binds and syncs dynamic `"title"` slots (`NativeTextLabel` where `isDynamicTitle == true`, leaving `"text"` pills untouched), `"player:back"`, `"player:captions"`, `"player:settings"`, and `showSettingsButton`.
+3. **`TimelineBinder`**: Binds and syncs `timeLabels`, `scrubbers` (3-phase scrubbing), high-frequency `updateTime` / `updateBuffer`, `"player:fullscreen"`, `showFullscreenButton`, theme tokens (`accentColor`, `trackColor`, `bufferColor`), and custom `sliderThumb` graphics.
+4. **`SettingsMenuCoordinator`**: Owns the `MenuItem` hierarchy (playback speed + resize mode) and `MenuOverlayView` presentation.
+
+Any button whose `actionIdentifier` is not one of the 8 built-in `player:*` actions is forwarded out of `ControlLayer` via `onCustomActionRequested(action, controlId)` to the React Native **`onCustomAction`** callback (`{ action, controlId }`).
 
 ---
 
@@ -138,82 +132,89 @@ The `ControlLayer` is the coordinating surface that sits on top of the native vi
 
 For 10-foot viewing experiences, the sections form a natural 2D navigation grid:
 
+> **Architectural Unification Note**: Standalone `TopSection`, `CenterSection`, and `BottomSection` classes have been **retired and unified** into the AOT layout template engine (`src/default-player-layout.json` $\to$ `GeneratedPlayerLayout.*` $\to$ `ControlLayer.*` + focused binders). All 8 built-in actions (`player:back`, `player:captions`, `player:settings`, `player:rewind15`, `player:togglePlay`, `player:forward15`, `player:toggleMute`, `player:fullscreen`), custom actions (`custom:*` $\to$ `onCustomAction`), and 3-phase scrub callbacks route through `NativeLayoutResult` (`buttonsByAction`) inside `ControlLayer` and its binders rather than section delegate/listener interfaces.
+
 ```
         ┌────────────────────────────────────────────────────────┐
-        │ [Back]                      [Title]         [Settings] │  TopSection
+        │ [Back]                      [Title]     [CC] [Settings] │  top_bar
         └───────────────────────────▲────────────────────────────┘
                                     │ (D-pad Up / Down)
         ┌───────────────────────────▼────────────────────────────┐
-        │         [Rewind]         [Play/Pause]       [Forward]  │  CenterSection
+        │         [Rewind]         [Play/Pause]       [Forward]  │  center_controls
         │                            (Default)                   │
         └───────────────────────────▲────────────────────────────┘
                                     │ (D-pad Up / Down)
         ┌───────────────────────────▼────────────────────────────┐
-        │ [00:00]        [══════════●══════════]      [Fullscreen]│ BottomSection
+        │ [00:00]        [══════════●══════════] [01:30]  [FS]   │  bottom_bar
         └────────────────────────────────────────────────────────┘
 ```
 
 1. **Default Focus**: When controls appear, focus defaults to the **Center Play/Pause button**.
 2. **Vertical Navigation**: Pressing D-pad Up moves focus from Center to Top; pressing D-pad Down moves focus to the Bottom timeline.
-3. **Horizontal Navigation**: Moving Left/Right stays within the active section.
+3. **Horizontal Navigation**: Moving Left/Right stays within the active row/cluster.
 
 ---
 
-## 7. Cross-Platform Class Mapping
+## 7. Cross-Platform Class Mapping (Unified AOT Engine & Binders)
 
-| Component | iOS / tvOS Implementation | Android / Android TV Implementation |
+| Component / Role | iOS / tvOS Implementation | Android / Android TV Implementation |
 | :--- | :--- | :--- |
-| **Master Container** | [ControlLayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.h) / `.mm` | [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt) |
-| **Top Section** | [TopSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.h) / `.mm` | [TopSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/TopSection.kt) |
-| **Center Section** | [CenterSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.h) / `.mm` | [CenterSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/CenterSection.kt) |
-| **Bottom Section** | [BottomSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.h) / `.mm` | [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt) |
-| **Button Primitive** | [CommonButton.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.h) / `.m` | [CommonButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/CommonButton.kt) |
+| **Master Container** | [ControlLayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.h) / [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) | [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt) |
+| **Shared State Snapshot** | [ControlLayerState.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayerState.h) / [ControlLayerState.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayerState.mm) | [ControlLayerState.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/ControlLayerState.kt) |
+| **Playback & Mute Binder** | [PlaybackControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/PlaybackControlsBinder.h) / `.mm` | [PlaybackControlsBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/PlaybackControlsBinder.kt) |
+| **Chrome & Title Binder** | [ChromeControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ChromeControlsBinder.h) / `.mm` | [ChromeControlsBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/ChromeControlsBinder.kt) |
+| **Timeline & Theme Binder** | [TimelineBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TimelineBinder.h) / `.mm` | [TimelineBinder.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/TimelineBinder.kt) |
+| **Settings Menu Coordinator** | [SettingsMenuCoordinator.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/SettingsMenuCoordinator.h) / `.mm` | [SettingsMenuCoordinator.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layers/SettingsMenuCoordinator.kt) |
+| **Default / Custom Schema** | [src/default-player-layout.json](file:///Users/ashokammineni/video-player/new_2/Player/src/default-player-layout.json) $\to$ `GeneratedPlayerLayout.mm` | [src/default-player-layout.json](file:///Users/ashokammineni/video-player/new_2/Player/src/default-player-layout.json) $\to$ `GeneratedPlayerLayout.kt` |
+| **Layout Engine & Indexer** | [NativeLayoutInflater.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeLayoutInflater.h) / `.mm` | [NativeLayoutInflater.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layout/NativeLayoutInflater.kt) |
+| **Native Primitives** | `NativeButton`, `NativeScrubber`, `NativeTimeLabel`, `NativeTextLabel`, `NativeContainers` | `NativeButton`, `NativeScrubber`, `NativeTimeLabel`, `NativeTextLabel`, `NativeContainers` |
+| **Menu Button Primitive** | [CommonButton.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.h) / [CommonButton.m](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.m) | [CommonButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/CommonButton.kt) |
 
 ---
 
 ## 8. Current Implementation Status
 
-- [x] **CenterSection (iOS / tvOS)**: [CenterSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.h) & [CenterSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.mm) — fully implemented with `CommonButton`, `CenterSectionDelegate`, rewind 15s, play/pause toggle with playback ended Replay button state (`arrow.counterclockwise`), forward 15s.
-- [x] **CenterSection (Android / Android TV)**: [CenterSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/CenterSection.kt) — fully implemented with `CommonButton.kt`, `CenterSectionListener`, rewind 15s, play/pause toggle with playback ended Replay button state (`ic_replay`), forward 15s.
-- [x] **Master ControlLayer (iOS / tvOS)**: [ControlLayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.h) & [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) — connects `CenterSectionDelegate`, `BottomSectionDelegate`, and `TopSectionDelegate`, manages smart 5s auto-hide with pause and scrub immunity, tap-to-toggle, and wires directly to `PlayerStateCoordinator`.
-- [x] **Master ControlLayer (Android / Android TV)**: [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt) — connects `CenterSectionListener`, `BottomSectionListener`, and `TopSectionListener`, manages 5s auto-hide with pause and scrub immunity, and periodic position looper.
-- [x] **BottomSection (iOS / tvOS)**: [BottomSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.h) & [BottomSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.mm) — fully implemented with dual-track 60fps timeline scrubber (`UISlider` + `UIProgressView` secondary buffer track), monospaced time labels, fullscreen toggle (`arrow.up.left.and.arrow.down.right` <-> `arrow.down.right.and.arrow.up.left`), pinned to `safeAreaLayoutGuide.bottomAnchor` to clear home indicators with `insetsLayoutMarginsFromSafeArea = NO`, and `BottomSectionDelegate` wired to `PlayerStateCoordinator` and auto-hide scrub immunity.
-- [x] **BottomSection (Android / Android TV)**: [BottomSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/BottomSection.kt) — fully implemented with SeekBar (supporting `secondaryProgress` buffer progress), monospaced time labels with dynamic length remeasurement under React Native Fabric (preventing 5-character clipping on >1hr video durations, e.g. `01:01:19`), `CommonButton` fullscreen toggle (`ic_menu_crop` <-> `ic_menu_close_clear_cancel`), and `BottomSectionListener` wired to `ControlLayer.kt`.
-- [x] **Controlled & Native Immersive Fullscreen**: Full bidirectional synchronization between consumer React Native props (`fullscreen`, `onFullscreenChange`) and native layers (`setFullscreen:` in `BottomSection`, `ControlLayer`, `RCTVideoPlayer`, and `ReactVideoPlayer`). Toggles native landscape orientation (`UIWindowSceneGeometryPreferencesIOS` / `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`) and immersive system bar visibility (`WindowInsetsControllerCompat`).
-- [x] **TopSection (iOS / tvOS)**: [TopSection.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.h) & [TopSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.mm) — back `CommonButton`, video title label with shadow, captions and settings `CommonButton`, pinned to `safeAreaLayoutGuide.topAnchor` in `ControlLayer.mm` with `insetsLayoutMarginsFromSafeArea = NO` to automatically avoid notch / Dynamic Island collisions, wired to `TopSectionDelegate` and Fabric `title` prop.
-- [x] **TopSection (Android / Android TV)**: [TopSection.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/sections/TopSection.kt) — back `CommonButton`, video title label, captions and settings `CommonButton`, wired to `TopSectionListener` and React prop `title`.
+- [x] **Standalone Sections Retired (`TopSection`, `CenterSection`, `BottomSection`)**: Replaced duplicated imperative layout code with unified AOT layout templates compiled via [scripts/build-layout.js](file:///Users/ashokammineni/video-player/new_2/Player/scripts/build-layout.js).
+- [x] **Default Template (`enableCustomLayout={false}`)**: [default-player-layout.json](file:///Users/ashokammineni/video-player/new_2/Player/src/default-player-layout.json) defines `top_bar` (`btn_back`, `video_title`, `btn_captions`, `btn_settings`), `center_controls` (`btn_rewind`, `btn_play_pause` with Ended Replay state, `btn_forward`), and `bottom_bar` (`label_current_time`, `timeline_scrubber`, `label_duration`, `btn_fullscreen`).
+- [x] **Modular Master ControlLayer & Binders (iOS / tvOS)**: [ControlLayer.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.h) & [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) — manages `defaultLayoutResult` & `customLayoutResult`, delegates playback/mute, chrome/title, timeline, and settings menu binding across focused binders using `buttonsByAction` $O(1)$ lookups, forwards `onCustomActionRequested`, pins inside `safeAreaLayoutGuide`, preserves gradient contrast scrims, and enforces 5s auto-hide with pause/scrub/menu immunity + interaction timer reset.
+- [x] **Modular Master ControlLayer & Binders (Android / Android TV)**: [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt) — manages `defaultLayoutResult` & `customLayoutResult`, delegates to Kotlin binders under `com.player.ui.layers`, syncs `"player:toggleMute"` via `PlayerStateCoordinator.requestMute` JNI, forwards `onCustomActionRequested`, preserves gradient contrast scrims and `CompositeTouchDelegate` 48dp hit targets, and enforces 5s auto-hide + live playback/time/mute sync.
+- [x] **Partial `"sections"` Overrides, Pill Containers & Custom Actions**: Project-root `player-layout.json` supports overriding individual zone IDs (`"top_bar"`, `"center_controls"`, `"bottom_bar"`) or setting zones to `null` to omit them, pill/card `style` (`backgroundColor`, `cornerRadius`, `borderColor`, `borderWidth`) on containers, static `"text"` vs. dynamic `"title"` labels (`isDynamicTitle`), built-in `"player:toggleMute"`, and Fabric `onCustomAction`.
+- [x] **Controlled & Native Immersive Fullscreen**: Full bidirectional synchronization between consumer React Native props (`fullscreen`, `onFullscreenChange`) and native layers (`setFullscreen:` in `ControlLayer`, `RCTVideoPlayer`, and `ReactVideoPlayer`). Toggles native landscape orientation (`UIWindowSceneGeometryPreferencesIOS` / `SCREEN_ORIENTATION_SENSOR_LANDSCAPE`) and immersive system bar visibility (`WindowInsetsControllerCompat`).
 
 ---
 
 ## 9. Relationship to Template Architecture
 
-The Section Layout architecture serves as the foundation for native player templates:
-1. **Turnkey Native Integration**: `ControlLayer` hosts `TopSection`, `CenterSection`, and `BottomSection` within a unified native view stack on both iOS and Android.
-2. **Template Customization**: Rather than requiring developers to manually position individual buttons in JSX, pre-built native templates (e.g. Cinema, Minimal, Live, Leanback) dynamically adjust section layouts, visibility, and typography natively with maximum 60/120 FPS performance and zero bridge latency.
+The unified AOT engine bridges turnkey and custom UI seamlessly:
+1. **Turnkey Native Integration**: `ControlLayer` mounts `defaultLayoutResult` (`enableCustomLayout={false}`) by default with zero runtime JSON parsing overhead and identical safe-area positioning and gradient scrims.
+2. **Template Customization (`"root"` or `"sections"`)**: Setting `enableCustomLayout={true}` switches `ControlLayer` to `customLayoutResult` (compiled from root `player-layout.json`, or falling back cleanly to the Default Template if absent), preserving all active playback/mute state, theme tokens, and runtime Fabric props. In `"sections"` mode, `resolveCustomLayout` merges custom `"theme"` tokens and replaces/removes matched zone IDs (`"top_bar"`, `"center_controls"`, `"bottom_bar"`) inside `default-player-layout.json` without rewriting unaffected zones.
 
 ---
 
 ## 10. Customizable Control Props & Theming Integration (v1.0.0)
 
-All three sections and the master `ControlLayer` consume declarative styling tokens:
+`ControlLayer` and its binders propagate declarative styling tokens and runtime props across whichever AOT template (`defaultLayoutResult` or `customLayoutResult`) is active:
 
-- **`BottomSection`**:
+- **Timeline & Bottom Controls**:
   - `sliderThumb`: Custom graphic replacing default slider thumb notch (`UISlider.setThumbImage:forState:` on iOS, `SeekBar.thumb = drawable` on Android).
   - `accentColor`: Sets thumb tint and active progress track tint (`tintColor` / `thumbTintList`, `progressTintList`).
   - `trackColor`: Sets inactive track background tint.
   - `bufferColor`: Sets buffered chunk bar tint.
   - `fullscreenEnter` & `fullscreenExit`: Custom replaceable icons.
-- **`CenterSection`**:
-  - `play`, `pause`, `replay`, `rewind`, `forward`: Custom replaceable button icons.
+- **Center Playback & Audio Controls**:
+  - `play`, `pause`, `replay`, `rewind`, `forward`, `mute`, `unmute`: Custom replaceable button icons (`icons` map).
+  - `muted`: Synchronizes audio mute state and any `"player:toggleMute"` UI buttons (`ic_volume_off` / `ic_volume_up` fallback).
   - `skipInterval`: Configurable rewind/forward jump step in seconds (default: 15).
   - `showRewindButton`, `showForwardButton`, `showPlayPauseButton`: Individual button visibility toggles.
-- **`TopSection`**:
+- **Top Bar & Custom Controls**:
+  - `title`: Populates dynamic `NativeTextLabel` instances (`"type": "title"`, `isDynamicTitle = true`), leaving static `"type": "text"` badge/pill labels intact.
   - `showSettingsButton`: Toggle visibility of settings gear button (default: `true`).
-  - `settings`: Custom replaceable icon for settings button.
-  - `captions`: Custom replaceable icon for subtitles button.
-- **`ControlLayer`**:
+  - `settings`, `back`, `captions`: Custom replaceable icons in the `icons` map.
+  - `onCustomAction`: Receives `{ action, controlId }` from any custom button (`"action": "custom:*"` or non-built-in action).
+- **`ControlLayer` Behavior**:
   - `autoHideTimeout`: Dynamic inactivity auto-hide duration in milliseconds (default: 5000, 0 = always visible).
   - `controls`: Complete native overlay visibility toggle (set `false` for headless mode).
+  - `enableCustomLayout`: Switches between bundled Default Template (`false`) and AOT Custom Template (`true`).
   - `readFromJson`: Auto-loads bundled `default-player-config.json` via Metro at build time.
 
 ---
@@ -232,7 +233,7 @@ The **Menu Overlay** subsystem provides an extensible, reusable modal sheet/card
   - Full D-pad traversal across menu rows.
   - Visual focus scaling (1.03x with bright accent / white background highlight).
   - Remote BACK key pops submenu or dismisses overlay.
-- **TopSection Settings Wireup**:
+- **Settings Wireup (`player:settings`)**:
   - **Playback Speed**: 0.5x, 0.75x, 1.0x (Normal), 1.25x, 1.5x, 2.0x. Selecting an option immediately invokes `requestPlaybackRate(rate)` on the C++ `PlayerStateCoordinator` and notifies `MediaSessionManager`.
   - **Video Options**: Fit (Contain), Zoom/Fill (Cover), Stretch (Fill Screen), dynamically updating video layer gravity / resize mode.
 

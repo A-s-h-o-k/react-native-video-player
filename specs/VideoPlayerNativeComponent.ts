@@ -52,6 +52,11 @@ type UnsupportedVideoEvent = Readonly<{
   reason: string;
 }>;
 
+type CustomActionEvent = Readonly<{
+  action: string;
+  controlId: string;
+}>;
+
 export interface NativeProps extends ViewProps {
   videoUrl: string;
   title?: string;
@@ -63,18 +68,17 @@ export interface NativeProps extends ViewProps {
   onError?: BubblingEventHandler<VideoPlayer> | null;
   onPlay?: BubblingEventHandler<VideoPlayer> | null;
   onPause?: BubblingEventHandler<VideoPlayer> | null;
-  iconSize?: Int32;
   headers?: string;
   drm?: string;
   resizeMode?: string;
   fullscreen?: boolean;
   showFullscreenButton?: WithDefault<boolean, false>;
-  autoAdjustSafeArea?: boolean;
+  autoAdjustSafeArea?: WithDefault<boolean, true>;
   icons?: string;
   accentColor?: string;
   trackColor?: string;
   bufferColor?: string;
-  skipInterval?: WithDefault<Int32, 10>;
+  skipInterval?: WithDefault<Int32, 15>;
   showRewindButton?: WithDefault<boolean, true>;
   showForwardButton?: WithDefault<boolean, true>;
   showPlayPauseButton?: WithDefault<boolean, true>;
@@ -94,6 +98,7 @@ export interface NativeProps extends ViewProps {
   onEnd?: BubblingEventHandler<null>;
   onPlaybackRateChange?: BubblingEventHandler<PlaybackRateChangeEvent>;
   onUnsupportedVideo?: BubblingEventHandler<UnsupportedVideoEvent>;
+  onCustomAction?: BubblingEventHandler<CustomActionEvent> | null;
 }
 
 export default codegenNativeComponent<NativeProps>(

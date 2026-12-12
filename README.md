@@ -14,12 +14,12 @@ An enterprise-grade, high-performance, cross-platform video player for React Nat
 | **[state_manager_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/state_manager_arch.md)** | **Headless State Coordinator** (Pure C++17 thread-safe state machine & weak-ptr observer bus) |
 | **[core_player_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/core_player_arch.md)** | **Headless Core Player** (AVPlayer & ExoPlayer native engine adapters) |
 | **[base_layout_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/base_layout_arch.md)** | **Master Overlay Container** (Full-bleed layout, smart 5s auto-hide with pause immunity) |
-| **[sections_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/sections_arch.md)** | **Section Layouts & Delegates** (Top, Center, Bottom sections, 2D TV focus grid) |
+| **[sections_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/sections_arch.md)** | **Control Zones & Unified AOT Binders** (`top_bar`, `center_controls`, `bottom_bar`, partial `"sections"` overrides, Option B modular binders) |
 | **[network_auth_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/network_auth_arch.md)** | **Networking, Auth & DRM** (FairPlay, Widevine, custom headers, token refresh) |
 | **[analytics_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/analytics_arch.md)** | **Analytics & Plugin Architecture** (Vendor-agnostic plugins, QoE/QoS schemas, heartbeat) |
 | **[button_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/button_arch.md)** | **Base Button Primitive** (`CommonButton` touch targets, TV focus, A11y) |
 | **[TESTING_ARCHITECTURE.md](file:///Users/ashokammineni/video-player/new_2/Player/TESTING_ARCHITECTURE.md)** | **Testing Architecture & Enterprise Benchmarks** (Multi-tier testing pyramid, memory soak, load, chaos, benchmarks) |
-| **[AGENTS.md](file:///Users/ashokammineni/video-player/new_2/Player/AGENTS.md)** | **Governance & Engineering Rules** (Strict user approval, 11 core principles) |
+| **[AGENTS.md](file:///Users/ashokammineni/video-player/new_2/Player/AGENTS.md)** | **Governance & Engineering Rules** (Strict user approval, 12 core principles, test-driven parity) |
 
 ---
 

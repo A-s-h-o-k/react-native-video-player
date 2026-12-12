@@ -329,16 +329,6 @@ const styles = StyleSheet.create({
       </tr>
     
 
-      <tr class="prop-row hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition" data-category="layout">
-        <td class="p-3 pl-4 font-mono font-medium text-zinc-900 dark:text-white whitespace-nowrap">
-          iconSize
-        </td>
-        <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">number</td>
-        <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">—</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Icon dimension base size in points/dp</td>
-      </tr>
-    
-
       <tr class="prop-row hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition" data-category="media">
         <td class="p-3 pl-4 font-mono font-medium text-zinc-900 dark:text-white whitespace-nowrap">
           headers
@@ -375,7 +365,7 @@ const styles = StyleSheet.create({
         </td>
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">boolean</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">false</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to render the fullscreen toggle button in BottomSection</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to render the fullscreen toggle button in the bottom bar</td>
       </tr>
     
 
@@ -465,7 +455,7 @@ const styles = StyleSheet.create({
         </td>
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">boolean</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">true</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the rewind button in CenterSection</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the rewind button in the center controls</td>
       </tr>
     
 
@@ -475,7 +465,7 @@ const styles = StyleSheet.create({
         </td>
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">boolean</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">true</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the fast forward button in CenterSection</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the fast forward button in the center controls</td>
       </tr>
     
 
@@ -495,7 +485,7 @@ const styles = StyleSheet.create({
         </td>
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">boolean</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">true</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the settings gear button in TopSection</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to display the settings gear button in the top bar</td>
       </tr>
     
 
@@ -525,7 +515,7 @@ const styles = StyleSheet.create({
         </td>
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">boolean</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">false</td>
-        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to enable the AOT-compiled custom native layout instead of the default turnkey sections</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Whether to enable the AOT-compiled custom native layout (`player-layout.json`) instead of the compiled Default Template (`default-player-layout.json`)</td>
       </tr>
     
 
@@ -666,6 +656,16 @@ const styles = StyleSheet.create({
         <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">(event: { nativeEvent: UnsupportedVideoEvent }) =&gt; void</td>
         <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">—</td>
         <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Fired when video format/codec is not supported by the OS (audio-only fallback)</td>
+      </tr>
+    
+
+      <tr class="prop-row hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition" data-category="events">
+        <td class="p-3 pl-4 font-mono font-medium text-zinc-900 dark:text-white whitespace-nowrap">
+          onCustomAction
+        </td>
+        <td class="p-3 font-mono text-zinc-600 dark:text-zinc-400 whitespace-nowrap">(event: { nativeEvent: VideoCustomActionEvent }) =&gt; void</td>
+        <td class="p-3 font-mono text-zinc-400 whitespace-nowrap">—</td>
+        <td class="p-3 pr-4 text-zinc-700 dark:text-zinc-300 leading-relaxed">Fired when a custom AOT layout button triggers a non-built-in action identifier (e.g. `custom:next_episode`)</td>
       </tr>
     
               </tbody>

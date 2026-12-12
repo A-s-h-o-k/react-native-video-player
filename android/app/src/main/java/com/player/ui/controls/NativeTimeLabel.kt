@@ -50,18 +50,28 @@ class NativeTimeLabel @JvmOverloads constructor(
     var currentTimeSeconds: Double = 0.0
         set(value) {
             field = value
-            updateLabelText()
+            if (!suppressLabelUpdate) updateLabelText()
         }
 
     var durationSeconds: Double = 0.0
         set(value) {
             field = value
-            updateLabelText()
+            if (!suppressLabelUpdate) updateLabelText()
         }
 
     var tapToToggle: Boolean = false
 
+    var fontSizeSp: Float = 12f
+        set(value) {
+            if (field != value && value > 0f) {
+                field = value
+                textView.textSize = value
+                requestLayout()
+            }
+        }
+
     private var cachedText: String = ""
+    private var suppressLabelUpdate: Boolean = false
 
     init {
         enablePressPhysics = false // Labels do not scale on touch
@@ -90,8 +100,10 @@ class NativeTimeLabel @JvmOverloads constructor(
     }
 
     fun updateTime(current: Double, duration: Double) {
+        suppressLabelUpdate = true
         currentTimeSeconds = current
         durationSeconds = duration
+        suppressLabelUpdate = false
         updateLabelText()
     }
 
@@ -154,14 +166,8 @@ class NativeTimeLabel @JvmOverloads constructor(
             textView.text = newText
             ViewCompat.setStateDescription(this, spokenValue)
 
-            if (newText.length != oldLen && width > 0 && height > 0) {
-                post {
-                    measure(
-                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.UNSPECIFIED),
-                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-                    )
-                    requestLayout()
-                }
+            if (newText.length != oldLen) {
+                requestLayout()
             }
         }
     }

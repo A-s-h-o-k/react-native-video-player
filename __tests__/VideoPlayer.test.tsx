@@ -146,4 +146,59 @@ describe('VideoPlayer Component', () => {
     const tree = renderer.toJSON();
     expect(tree.props.drm).toBeUndefined();
   });
+
+  it('forwards onCustomAction callback and serializes mute/unmute icons', async () => {
+    let renderer: any;
+    const onCustomAction = jest.fn();
+
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/custom.mp4"
+          enableCustomLayout={true}
+          icons={{ mute: 'speaker.slash', unmute: 'speaker.wave.2' }}
+          onCustomAction={onCustomAction}
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.onCustomAction).toBe(onCustomAction);
+    expect(JSON.parse(tree.props.icons)).toEqual({
+      mute: 'speaker.slash',
+      unmute: 'speaker.wave.2',
+    });
+  });
+
+  it('defaults skipInterval to 15 and autoAdjustSafeArea to true while forwarding all spec lifecycle callbacks', async () => {
+    let renderer: any;
+    const onScriptLoading = jest.fn();
+    const onScriptLoaded = jest.fn();
+    const onScriptError = jest.fn();
+    const onPlay = jest.fn();
+    const onPause = jest.fn();
+    const onError = jest.fn();
+
+    await ReactTestRenderer.act(() => {
+      renderer = ReactTestRenderer.create(
+        <VideoPlayer
+          videoUrl="https://example.com/events.mp4"
+          onScriptLoading={onScriptLoading}
+          onScriptLoaded={onScriptLoaded}
+          onScriptError={onScriptError}
+          onPlay={onPlay}
+          onPause={onPause}
+          onError={onError}
+        />
+      );
+    });
+    const tree = renderer.toJSON();
+    expect(tree.props.skipInterval).toBe(15);
+    expect(tree.props.autoAdjustSafeArea).toBe(true);
+    expect(tree.props.onScriptLoading).toBe(onScriptLoading);
+    expect(tree.props.onScriptLoaded).toBe(onScriptLoaded);
+    expect(tree.props.onScriptError).toBe(onScriptError);
+    expect(tree.props.onPlay).toBe(onPlay);
+    expect(tree.props.onPause).toBe(onPause);
+    expect(tree.props.onError).toBe(onError);
+  });
 });

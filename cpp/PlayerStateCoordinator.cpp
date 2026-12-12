@@ -19,9 +19,12 @@ PlayerStateCoordinator::PlayerStateCoordinator() {
     snapshot_.playbackRate = 1.0f;
     snapshot_.volume = 1.0f;
     snapshot_.isMuted = false;
+    snapshot_.isLooping = false;
     snapshot_.isScrubbing = false;
     snapshot_.networkPingMs = 0.0;
     snapshot_.bandwidthBitrateBps = 0.0;
+    snapshot_.errorCode = 0;
+    snapshot_.errorMessage = "";
 }
 
 // NOTE: PlayerStateCoordinator MUST outlive all calling threads.
@@ -168,12 +171,13 @@ void PlayerStateCoordinator::requestTogglePlayPause() {
 void PlayerStateCoordinator::requestSeek(double seconds) {
     std::shared_ptr<IPlaybackEngineBridge> b;
     double clamped = 0.0;
+    double dur = 0.0;
     std::vector<std::shared_ptr<IPlayerStateObserver>> observersCopy;
     PlaybackState oldState = PlaybackState::Idle;
     bool stateChanged = false;
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
-        double dur = snapshot_.duration;
+        dur = snapshot_.duration;
         clamped = std::max(0.0, seconds);
         if (dur > 0.0 && !std::isnan(dur)) {
             clamped = std::min(clamped, dur);
@@ -183,14 +187,17 @@ void PlayerStateCoordinator::requestSeek(double seconds) {
             oldState = snapshot_.state;
             snapshot_.state = PlaybackState::Paused;
             stateChanged = true;
-            observersCopy = getActiveObserversLocked();
         }
+        observersCopy = getActiveObserversLocked();
         b = bridge_;
     }
     if (stateChanged) {
         for (const auto& obs : observersCopy) {
             obs->onStateChanged(PlaybackState::Paused, oldState);
         }
+    }
+    for (const auto& obs : observersCopy) {
+        obs->onTimeUpdated(clamped, dur);
     }
     if (b) {
         try {
@@ -241,13 +248,14 @@ void PlayerStateCoordinator::endScrubbing(double finalSeconds) {
     std::shared_ptr<IPlaybackEngineBridge> b;
     bool shouldResume = false;
     double clamped = 0.0;
+    double dur = 0.0;
     std::vector<std::shared_ptr<IPlayerStateObserver>> observersCopy;
     PlaybackState oldState = PlaybackState::Idle;
     bool stateChanged = false;
     {
         std::lock_guard<std::mutex> lock(stateMutex_);
         snapshot_.isScrubbing = false;
-        double dur = snapshot_.duration;
+        dur = snapshot_.duration;
         clamped = std::max(0.0, finalSeconds);
         if (dur > 0.0 && !std::isnan(dur)) {
             clamped = std::min(clamped, dur);
@@ -258,14 +266,17 @@ void PlayerStateCoordinator::endScrubbing(double finalSeconds) {
             oldState = snapshot_.state;
             snapshot_.state = PlaybackState::Paused;
             stateChanged = true;
-            observersCopy = getActiveObserversLocked();
         }
+        observersCopy = getActiveObserversLocked();
         b = bridge_;
     }
     if (stateChanged) {
         for (const auto& obs : observersCopy) {
             obs->onStateChanged(PlaybackState::Paused, oldState);
         }
+    }
+    for (const auto& obs : observersCopy) {
+        obs->onTimeUpdated(clamped, dur);
     }
     if (b) {
         try {
@@ -346,6 +357,11 @@ void PlayerStateCoordinator::requestMute(bool muted) {
     }
 }
 
+void PlayerStateCoordinator::requestLoop(bool looping) {
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    snapshot_.isLooping = looping;
+}
+
 void PlayerStateCoordinator::requestReset() {
     std::vector<std::shared_ptr<IPlayerStateObserver>> observersCopy;
     PlaybackState oldState = PlaybackState::Idle;
@@ -359,6 +375,8 @@ void PlayerStateCoordinator::requestReset() {
         snapshot_.isScrubbing = false;
         snapshot_.networkPingMs = 0.0;
         snapshot_.bandwidthBitrateBps = 0.0;
+        snapshot_.errorCode = 0;
+        snapshot_.errorMessage = "";
         observersCopy = getActiveObserversLocked();
     }
     for (const auto& obs : observersCopy) {
@@ -432,8 +450,8 @@ void PlayerStateCoordinator::notifyEngineTime(double currentTime) {
         snapshot_.currentTime = currentTime;
         duration = snapshot_.duration;
 
-        // Auto-detect ended state when media clock reaches or passes the duration threshold
-        if (duration > 0.0 && !std::isnan(duration) && currentTime >= (duration - 0.35) &&
+        // Auto-detect ended state when media clock reaches or passes the duration threshold (unless looping)
+        if (!snapshot_.isLooping && duration > 0.0 && !std::isnan(duration) && currentTime >= (duration - 0.35) &&
             snapshot_.state != PlaybackState::Ended && snapshot_.state != PlaybackState::Idle && snapshot_.state != PlaybackState::Loading) {
             oldState = snapshot_.state;
             snapshot_.state = PlaybackState::Ended;

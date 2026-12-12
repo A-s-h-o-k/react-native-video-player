@@ -70,7 +70,7 @@ function parseSource() {
     if (name.startsWith('on')) return 'events';
     if (['play', 'muted', 'volume', 'loop', 'seekTo'].includes(name)) return 'playback';
     if (['videoUrl', 'title', 'poster', 'drm', 'headers'].includes(name)) return 'media';
-    if (['aspectRatio', 'resizeMode', 'autoAdjustSafeArea', 'iconSize'].includes(name)) return 'layout';
+    if (['aspectRatio', 'resizeMode', 'autoAdjustSafeArea'].includes(name)) return 'layout';
     if (name.startsWith('show') || name === 'controls') return 'visibility';
     if (['accentColor', 'trackColor', 'bufferColor', 'config', 'icons', 'readFromJson'].includes(name)) return 'theming';
     return 'other';

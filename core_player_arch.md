@@ -192,18 +192,18 @@ public:
   - `"cover"` $\rightarrow$ `AVLayerVideoGravityResizeAspectFill` (crop to fill entire frame).
   - `"stretch"` $\rightarrow$ `AVLayerVideoGravityResize` (stretch to fit frame).
 
-### Android / Android TV (`ExoPlayerAdapter` / `BasePlayer`)
-- Wraps an `androidx.media3.exoplayer.ExoPlayer` and `androidx.media3.ui.PlayerView`.
-- **Default Controller Suppression**: Initializes `PlayerView.useController = false` and `PlayerView.controllerAutoShow = false` upon instantiation in `init` to guarantee Media3's built-in playback controls never flash or leak when the view is mounted to `ReactVideoPlayer`.
+### Android / Android TV (`BasePlayer` & `VideoSurfaceContainer`)
+- Wraps an `androidx.media3.exoplayer.ExoPlayer` (configured with `NetworkAuthManager.buildMediaSourceFactory()` + scoped `ExtractorsFactory`) and a lightweight [VideoSurfaceContainer](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/VideoSurfaceContainer.kt) (`SurfaceView` + closed-caption `TextView`), removing the `androidx.media3:media3-ui` dependency.
+- **Closed Captions & Zero ExoPlayer UI Bloat**: Connects directly via `player.setVideoSurfaceView(playerView.surfaceView)` and forwards `Player.Listener.onCues(cueGroup)` onto the lightweight overlay `TextView` without pulling in `PlayerView` controller/UI layouts or resources.
 - **Load Control & Buffer Thresholds**: Configures `DefaultLoadControl` with 15,000ms min buffer target, 30,000ms max buffer ceiling, 1,000ms preroll to start/seek (fast TTFF), 3,000ms rebuffer threshold, and `setPrioritizeTimeOverSizeThresholds(true)` for memory safety on low-RAM TV sticks.
 - **Low-Latency Live Edge Configuration**: Configures `MediaItem.LiveConfiguration` with 2,000ms target offset and dynamic catch-up speeds (0.97x–1.05x).
 - **Network Telemetry & Analytics Listener**: Uses `AnalyticsListener.onLoadCompleted` to measure chunk transfer ping/RTT in ms and throughput in bps.
 - **Timed In-Stream Metadata**: Intercepts `Player.Listener.onMetadata` to receive parsed ID3 tags and SCTE-35 ad cue markers.
 - **Buffer Progress Forwarding**: Periodically polls `player.bufferedPosition` and forwards updates to `PlayerStateCoordinator.notifyEngineBuffer()` for dual-track scrubber rendering.
-- **Aspect Ratio & Resize Modes**: Maps `resizeMode` prop to `PlayerView.resizeMode`:
-  - `"contain"` $\rightarrow$ `AspectRatioFrameLayout.RESIZE_MODE_FIT` (centered with black background letterbox bars).
-  - `"cover"` $\rightarrow$ `AspectRatioFrameLayout.RESIZE_MODE_ZOOM` (fill entire frame, crop overflow).
-  - `"stretch"` $\rightarrow$ `AspectRatioFrameLayout.RESIZE_MODE_FILL` (stretch to fit frame).
+- **Aspect Ratio & Resize Modes**: Maps `resizeMode` prop to `VideoSurfaceContainer.setResizeMode()`:
+  - `"contain"` (default) $\rightarrow$ `VideoResizeMode.FIT` (centered with black background letterbox bars).
+  - `"cover"` $\rightarrow$ `VideoResizeMode.COVER` (fill entire frame, crop overflow symmetrically).
+  - `"stretch"` $\rightarrow$ `VideoResizeMode.STRETCH` (stretch to fill exact container bounds).
 - **State Listening**: Uses `Player.Listener`:
   - `onPlaybackStateChanged(state)`: Maps `STATE_IDLE`, `STATE_BUFFERING`, `STATE_READY`, `STATE_ENDED`.
   - `onIsPlayingChanged(isPlaying)`: Dispatches `PLAYING` or `PAUSED`.

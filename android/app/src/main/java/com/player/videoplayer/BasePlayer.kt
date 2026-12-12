@@ -2,22 +2,18 @@ package com.player.videoplayer
 
 
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
-import androidx.media3.common.MediaItem
 import android.content.Context
-import android.view.Gravity
-import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
 import androidx.media3.exoplayer.source.MediaLoadData
-import androidx.media3.ui.AspectRatioFrameLayout
 import com.player.network.DrmConfig
 import com.player.network.NetworkAuthManager
 
@@ -35,13 +31,17 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    val player: ExoPlayer = ExoPlayer.Builder(
+        context,
+        networkAuthManager.buildMediaSourceFactory(context)
+    )
         .setLoadControl(loadControl)
         .build()
-    val playerView: PlayerView = PlayerView(context)
+    val playerView: VideoSurfaceContainer = VideoSurfaceContainer(context)
     val playing: Boolean = play
 
     var onPlaybackStateListener: ((state: Int, isPlaying: Boolean) -> Unit)? = null
+    var onPositionDiscontinuityListener: (() -> Unit)? = null
     var onMetadataListener: ((metadata: Metadata) -> Unit)? = null
     var onMediaMetadataChangedListener: ((mediaMetadata: MediaMetadata) -> Unit)? = null
     var onTracksChangedListener: ((tracks: androidx.media3.common.Tracks) -> Unit)? = null
@@ -53,9 +53,7 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
     private var analyticsListener: AnalyticsListener? = null
 
     init {
-        this.playerView.setBackgroundColor(android.graphics.Color.BLACK)
-        this.playerView.useController = false
-        this.playerView.controllerAutoShow = false
+        this.player.setVideoSurfaceView(this.playerView.surfaceView)
         this.networkAuthManager.onDrmError = { code, message ->
             onErrorListener?.invoke(code, message)
         }
@@ -67,17 +65,14 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
 
     @OptIn(UnstableApi::class)
     fun setResizeMode(mode: String?) {
-        when (mode?.lowercase()) {
-            "cover" -> this.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            "stretch" -> this.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
-            else -> this.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-        }
+        this.playerView.setResizeMode(mode)
     }
 
     @OptIn(UnstableApi::class)
     fun startPlayer() {
         this.player.stop()
         this.player.clearMediaItems()
+        this.playerView.clearCues()
 
         playerListener?.let { this.player.removeListener(it) }
         analyticsListener?.let { this.player.removeAnalyticsListener(it) }
@@ -92,11 +87,11 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
         this.player.setMediaSource(mediaSource)
         this.player.prepare()
         this.player.playWhenReady = this.play
-        this.playerView.player = this.player
-        this.playerView.useController = false
+        this.player.setVideoSurfaceView(this.playerView.surfaceView)
 
         val newPlayerListener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                playerView.updateVideoSize(videoSize)
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     onVideoSizeChangedListener?.invoke(videoSize.width, videoSize.height)
                 }
@@ -121,6 +116,16 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
                     }
                 }
             }
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                onPositionDiscontinuityListener?.invoke()
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                onErrorListener?.invoke(error.errorCode, error.localizedMessage ?: "Playback error")
+            }
             override fun onMetadata(metadata: Metadata) {
                 onMetadataListener?.invoke(metadata)
             }
@@ -129,6 +134,9 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
             }
             override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                 onTracksChangedListener?.invoke(tracks)
+            }
+            override fun onCues(cueGroup: CueGroup) {
+                playerView.updateCues(cueGroup)
             }
         }
         this.playerListener = newPlayerListener
@@ -167,6 +175,8 @@ open class BasePlayer(private val context: Context, var play : Boolean = false, 
         playerListener = null
         analyticsListener?.let { this.player.removeAnalyticsListener(it) }
         analyticsListener = null
+        this.playerView.clearCues()
+        this.player.clearVideoSurfaceView(this.playerView.surfaceView)
         this.player.stop()
         this.player.release()
     }

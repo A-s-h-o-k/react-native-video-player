@@ -58,15 +58,14 @@ ios/VideoPlayer/
   - Scans for legible text tracks (`C.TRACK_TYPE_TEXT` on Android, `AVMediaCharacteristicLegible` on iOS).
   - Maintains the list of available subtitles and active selection state.
   - Toggles/selects subtitle tracks on the underlying player engine.
-  - Dynamically updates visibility and state of the `TopSection` captions button (hiding or disabling it when no text tracks exist in the media).
+  - Dynamically updates visibility and state of `"player:captions"` buttons via `ChromeControlsBinder` / `ControlLayer` (hiding or dimming when no text tracks exist in the media).
 
 ### C. ThumbnailProvider
 - **Inputs**: Media source URL and optional embedded artwork byte buffer.
 - **Responsibilities**:
-  - If embedded artwork (`covr` atom or ID3 `APIC`) is present, decodes it into a bitmap.
-  - If no embedded artwork is present, dispatches asynchronous native frame capture at timestamp 1.0s (`MediaMetadataRetriever` on Android, `AVAssetImageGenerator` on iOS).
-  - Caches thumbnails in memory (`LruCache` / `NSCache`) keyed by media URL.
-  - Delivers the loaded bitmap to the player overlay poster view.
+  - Loads explicit `poster` URLs/files/assets via `loadImage` / `loadImageForURL:headers:` with HTTP request headers and LRU caching (`ThumbnailProvider`).
+  - If explicit `poster` is omitted/cleared, decodes embedded artwork (`covr` atom or ID3 `APIC`) when present or captures an asynchronous 1.0s video frame (`MediaMetadataRetriever` on Android, `AVAssetImageGenerator` with HTTP headers on iOS) as a pre-playback poster fallback.
+  - Caches thumbnails and poster images in memory (`LruCache` / `NSCache`) and hides the poster overlay once active playback starts.
 
 ---
 
@@ -81,7 +80,7 @@ sequenceDiagram
     participant Meta as MediaMetadataResolver
     participant Subs as SubtitleManager
     participant Thumb as ThumbnailProvider
-    participant UI as ControlLayer (TopSection / Poster)
+    participant UI as ControlLayer (ChromeControlsBinder / Poster)
 
     React->>Player: Mount with url (title/subtitles omitted)
     Player->>Engine: Prepare & start playback

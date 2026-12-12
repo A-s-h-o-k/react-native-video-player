@@ -2,6 +2,8 @@
 
 ## 1. Executive Summary & Core Philosophy
 
+> **Implementation Note**: In the active codebase, Pillar 1 (Default Template via [src/default-player-layout.json](file:///Users/ashokammineni/video-player/new_2/Player/src/default-player-layout.json)) and Pillar 2's **Build-Time AOT Custom Layout Mode** ([scripts/build-layout.js](file:///Users/ashokammineni/video-player/new_2/Player/scripts/build-layout.js) compiling `player-layout.json` via `"root"` or partial `"sections"` overrides, pill containers, `"player:toggleMute"`, and Fabric `onCustomAction`) are **live and active** behind `enableCustomLayout`. See [native_layout_engine_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/native_layout_engine_arch.md). The JSX/XML runtime `layout` / `layoutUrl` proposal below outlines future v2.0 OTA SDUI extensions.
+
 The **Declarative Custom Layout Builder** is a dual-mode, schema-driven layout system that gives application developers and product teams **100% control over the video player user interface** while maintaining **native 60/120 FPS performance, memory safety, and zero JS bridge jitter**.
 
 Instead of forcing developers to choose between an un-customizable turnkey player or building complex, laggy UI controls from scratch in React Native JSX, this system introduces a streamlined **2-Pillar Architecture**:
@@ -31,10 +33,10 @@ Instead of forcing developers to choose between an un-customizable turnkey playe
    │                                   │         │                                   │
    │ • 0ms Parse Time                  │         │ • Runtime Mode: Layout Parser     │
    │ • 0KB Extra Bundle Bloat          │         │ • Build-Time Mode: AOT CLI        │
-   │ • Native ControlLayer.mm / .kt    │         │ • Primitives Catalog:             │
-   │   - TopSection (Title, Back)      │         │   - PlayPauseButton, Scrubber     │
-   │   - CenterSection (Rewind, Play)  │         │   - TimeDisplay, Containers       │
-   │   - BottomSection (Timeline)      │         │ • Custom styling & arrangements   │
+   │ • Native ControlLayer + Binders   │         │ • Primitives Catalog:             │
+   │   - top_bar (Title, Back)       │         │   - PlayPauseButton, Scrubber     │
+   │   - center_controls (Rewind/Play│         │   - TimeDisplay, Containers       │
+   │   - bottom_bar (Timeline/FS)    │         │ • Custom styling & arrangements   │
    └─────────────────┬─────────────────┘         └─────────────────┬─────────────────┘
                      │                                             │
                      └──────────────────────┬──────────────────────┘

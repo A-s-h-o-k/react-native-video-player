@@ -47,6 +47,15 @@ typedef NS_ENUM(NSInteger, NativeButtonStyle) {
 /** Action identifier for coordinator action dispatch (e.g. @"player:togglePlay") */
 @property (nonatomic, copy, nullable) NSString *actionIdentifier;
 
+/** Node identifier from layout JSON (e.g. @"btn_next") */
+@property (nonatomic, copy, nullable) NSString *controlIdentifier;
+
+/** Preferred icon point size (defaults automatically from buttonSize, or explicit override) */
+@property (nonatomic, assign) CGFloat preferredIconPointSize;
+
+/** Preferred icon symbol weight */
+@property (nonatomic, assign) UIImageSymbolWeight preferredIconWeight;
+
 /** Designated Initializer with size and style */
 - (instancetype)initWithSize:(NativeButtonSize)size style:(NativeButtonStyle)style;
 

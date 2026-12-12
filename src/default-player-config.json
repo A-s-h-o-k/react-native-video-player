@@ -10,9 +10,14 @@
     "replay": "gobackward",
     "rewind": "gobackward.15",
     "forward": "goforward.15",
+    "mute": "speaker.slash.fill",
+    "unmute": "speaker.wave.2.fill",
     "fullscreenEnter": "viewfinder",
     "fullscreenExit": "arrow.down.right.and.arrow.up.left",
-    "sliderThumb": ""
+    "sliderThumb": "",
+    "back": "chevron.backward",
+    "captions": "captions.bubble",
+    "settings": "gearshape"
   },
   "behavior": {
     "skipInterval": 15,

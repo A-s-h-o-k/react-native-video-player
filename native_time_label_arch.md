@@ -28,8 +28,9 @@ By extending `NativeBaseControl`, **`NativeTimeLabel` inherits universal hit-tar
    - Tap events trigger `notifyInteractionOccurred()`, resetting the 5-second auto-hide timer.
 
 4. **Dynamic Remeasurement & Anti-Clipping**:
-   - Content compression resistance and content hugging are pinned to `UILayoutPriorityRequired` horizontally.
-   - When a video crosses 1 hour (`59:59` $\to$ `1:00:00`), the label dynamically measures and invalidates its intrinsic size so digits are never truncated or elided.
+   - Content compression resistance and content hugging are pinned to `UILayoutPriorityRequired` horizontally on iOS.
+   - When a video crosses 1 hour (`59:59` $\to$ `1:00:00`), starts with $\ge 1\text{ hr}$ duration (`00:00` / `--:--` $\to$ `0:11:15` / `1:01:05`), or toggles to `Remaining`/`Combined`/`Live`, the label invalidates its intrinsic size (`invalidateIntrinsicContentSize` on iOS) or requests parent layout (`requestLayout()` on Android).
+   - Because React Native Android's `ReactViewGroup.requestLayout()` is a no-op, both `ReactVideoPlayer` (inline) and `ControlLayer` override `requestLayout()` with a coalesced `measure` + `layout` pass so `bottom_bar` (`NativeRow`) re-measures expanded time labels and shrinks `NativeScrubber` instead of clipping trailing seconds digits.
 
 5. **High-Performance In-Place Integer Formatting**:
    - Updates occur multiple times per second. `NativeTimeLabel` avoids heavy date formatter or regex allocations, using direct integer division:
@@ -96,6 +97,6 @@ By extending `NativeBaseControl`, **`NativeTimeLabel` inherits universal hit-tar
 | **Tap to Toggle** | `tapToToggle` property toggles Elapsed/Remaining | `tapToToggle` property toggles Elapsed/Remaining |
 | **Hit-Box Expansion** | Inherited from `NativeBaseControl` ($\ge 44\text{pt}$) | Inherited from `NativeBaseControl` ($\ge 48\text{dp}$) |
 | **Auto-Hide Hook** | Calls `notifyInteractionOccurred()` on tap | Calls `notifyInteractionOccurred()` on tap |
-| **Compression Resist** | `setContentCompressionResistancePriority:UILayoutPriorityRequired` | `maxLines = 1, isSingleLine = true, requestLayout()` |
+| **Compression Resist** | `setContentCompressionResistancePriority:UILayoutPriorityRequired` | `maxLines = 1, isSingleLine = true, requestLayout()` + coalesced relayout in `ControlLayer` / `ReactVideoPlayer` |
 | **Theme Hook** | Binds `theme.textColor` and muted opacity | Binds `theme.textColor` and muted alpha |
 | **Accessibility** | `accessibilityValue` spoken sentence | `stateDescription` spoken sentence |

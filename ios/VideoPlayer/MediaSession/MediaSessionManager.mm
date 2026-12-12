@@ -48,6 +48,13 @@
   [commandCenter.skipBackwardCommand addTarget:self action:@selector(handleSkipBackwardCommand:)];
 }
 
+- (void)updateSkipInterval:(NSTimeInterval)interval {
+  self.skipInterval = interval > 0 ? interval : 15.0;
+  MPRemoteCommandCenter *commandCenter = [MPRemoteCommandCenter sharedCommandCenter];
+  commandCenter.skipForwardCommand.preferredIntervals = @[@(self.skipInterval)];
+  commandCenter.skipBackwardCommand.preferredIntervals = @[@(self.skipInterval)];
+}
+
 - (void)removeCommandTargets {
   MPRemoteCommandCenter *commandCenter = [MPRemoteCommandCenter sharedCommandCenter];
   [commandCenter.playCommand removeTarget:self];

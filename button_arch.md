@@ -1,4 +1,6 @@
-# CommonButton Architecture Specification (`button_arch.md`)
+# CommonButton Architecture Specification (`button_arch.md`) — Consolidated into `NativeButton`
+
+> **Consolidation Note (Module Weight Reduction)**: `CommonButton.{h,m,kt}` has been merged directly into [NativeButton](file:///Users/ashokammineni/video-player/new_2/Player/native_buttons_arch.md) (`NativeButton.{h,mm,kt}`), which now also backs `MenuOverlayView` (`setImageResource` / `setImageDrawable` on Android, `initWithSize:style:` / `onTap` on iOS). The sections below remain as historical API background for the button design.
 
 ## 1. Overview & Purpose
 

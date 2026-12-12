@@ -67,6 +67,14 @@ class PlayerStateCoordinator(
             mainHandler.post { observer.onPlaybackRateChanged(rate) }
         }
 
+        fun onNetworkMetricsUpdated(pingMs: Double, bandwidthBitrateBps: Double) {
+            mainHandler.post { observer.onNetworkMetricsUpdated(pingMs, bandwidthBitrateBps) }
+        }
+
+        fun onVolumeChanged(volume: Float) {
+            mainHandler.post { observer.onVolumeChanged(volume) }
+        }
+
         fun onError(errorCode: Int, message: String) {
             mainHandler.post { observer.onError(errorCode, message) }
         }
@@ -102,6 +110,18 @@ class PlayerStateCoordinator(
         if (nativeHandle != 0L) nativeRequestPlaybackRate(nativeHandle, rate)
     }
 
+    fun requestVolume(volume: Float) {
+        if (nativeHandle != 0L) nativeRequestVolume(nativeHandle, volume)
+    }
+
+    fun requestMute(muted: Boolean) {
+        if (nativeHandle != 0L) nativeRequestMute(nativeHandle, muted)
+    }
+
+    fun requestLoop(looping: Boolean) {
+        if (nativeHandle != 0L) nativeRequestLoop(nativeHandle, looping)
+    }
+
     // 3-Phase Scrubbing Lifecycle
     fun startScrubbing() {
         if (nativeHandle != 0L) nativeStartScrubbing(nativeHandle)
@@ -131,6 +151,10 @@ class PlayerStateCoordinator(
 
     fun notifyEngineBuffer(bufferedTime: Double) {
         if (nativeHandle != 0L) nativeNotifyEngineBuffer(nativeHandle, bufferedTime)
+    }
+
+    fun notifyEngineNetworkMetrics(pingMs: Double, bandwidthBitrateBps: Double) {
+        if (nativeHandle != 0L) nativeNotifyEngineNetworkMetrics(nativeHandle, pingMs, bandwidthBitrateBps)
     }
 
     fun notifyEngineError(errorCode: Int, message: String) {
@@ -181,6 +205,9 @@ class PlayerStateCoordinator(
     private external fun nativeRequestSeek(handle: Long, seconds: Double)
     private external fun nativeRequestStepSeek(handle: Long, deltaSeconds: Double)
     private external fun nativeRequestPlaybackRate(handle: Long, rate: Float)
+    private external fun nativeRequestVolume(handle: Long, volume: Float)
+    private external fun nativeRequestMute(handle: Long, muted: Boolean)
+    private external fun nativeRequestLoop(handle: Long, looping: Boolean)
     private external fun nativeStartScrubbing(handle: Long)
     private external fun nativeScrubTo(handle: Long, seconds: Double)
     private external fun nativeEndScrubbing(handle: Long, seconds: Double)
@@ -188,6 +215,7 @@ class PlayerStateCoordinator(
     private external fun nativeNotifyEngineTime(handle: Long, currentTime: Double)
     private external fun nativeNotifyEngineDuration(handle: Long, duration: Double)
     private external fun nativeNotifyEngineBuffer(handle: Long, bufferedTime: Double)
+    private external fun nativeNotifyEngineNetworkMetrics(handle: Long, pingMs: Double, bandwidthBitrateBps: Double)
     private external fun nativeNotifyEngineError(handle: Long, errorCode: Int, message: String)
     private external fun nativeGetPlaybackState(handle: Long): Int
     private external fun nativeGetCurrentTime(handle: Long): Double

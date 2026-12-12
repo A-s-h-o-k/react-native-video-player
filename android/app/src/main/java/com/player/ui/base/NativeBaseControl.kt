@@ -49,6 +49,7 @@ abstract class NativeBaseControl @JvmOverloads constructor(
     var onTap: ((NativeBaseControl) -> Unit)? = null
 
     private var isFocusedState: Boolean = false
+    protected var activeTheme: NativeThemeSystem = NativeThemeSystem
 
     init {
         isClickable = true
@@ -82,6 +83,28 @@ abstract class NativeBaseControl @JvmOverloads constructor(
 
     // --- Universal Hit-Target Expansion ---
 
+    private class CompositeTouchDelegate(view: View) : TouchDelegate(Rect(), view) {
+        private val delegates = LinkedHashMap<View, TouchDelegate>()
+
+        fun put(child: View, bounds: Rect) {
+            delegates[child] = TouchDelegate(bounds, child)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val x = event.x
+            val y = event.y
+            var handled = false
+            for (delegate in delegates.values) {
+                event.setLocation(x, y)
+                if (delegate.onTouchEvent(event)) {
+                    handled = true
+                    break
+                }
+            }
+            return handled
+        }
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (changed) {
@@ -106,7 +129,13 @@ abstract class NativeBaseControl @JvmOverloads constructor(
             rect.right += dx
             rect.bottom += dy
 
-            parentView.touchDelegate = TouchDelegate(rect, this)
+            val existing = parentView.touchDelegate
+            val composite = if (existing is CompositeTouchDelegate) {
+                existing
+            } else {
+                CompositeTouchDelegate(parentView).also { parentView.touchDelegate = it }
+            }
+            composite.put(this, rect)
         }
     }
 
@@ -146,6 +175,7 @@ abstract class NativeBaseControl @JvmOverloads constructor(
 
     /** Applies design tokens from the theme system. Subclasses override to update specific child views. */
     open fun applyThemeTokens(theme: NativeThemeSystem) {
+        activeTheme = theme
         pressScale = theme.pressScale
         focusScale = theme.focusScale
         minimumTouchTargetDp = theme.minimumTouchTargetDp

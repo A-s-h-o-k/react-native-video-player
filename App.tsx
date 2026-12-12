@@ -79,7 +79,7 @@ function App(): React.JSX.Element {
               onVideoError={(e) => {
                 console.warn('[VideoPlayer] Video error:', e.nativeEvent.code, e.nativeEvent.message);
               }}
-              enableCustomLayout={true}
+              enableCustomLayout={false}
             />
           )}
         </View>

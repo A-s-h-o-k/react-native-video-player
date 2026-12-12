@@ -12,6 +12,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${PLAYER_CPP_DIR}/PlayerStateCoordinator.cpp
 )
 
+set_source_files_properties(
+    ${PLAYER_CPP_DIR}/PlayerStateCoordinator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/PlayerStateCoordinatorJni.cpp
+    PROPERTIES COMPILE_OPTIONS "-fvisibility=hidden;$<$<NOT:$<CONFIG:Debug>>:-Os>"
+)
+
 target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE
     -Wall
     -Wextra

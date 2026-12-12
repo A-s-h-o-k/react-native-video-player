@@ -33,6 +33,11 @@ const DEFAULT_THEME = {
     fullscreenEnter: 'viewfinder',
     fullscreenExit: 'arrow.down.right.and.arrow.up.left',
     sliderThumb: '',
+    back: '',
+    captions: '',
+    settings: '',
+    mute: '',
+    unmute: '',
   },
   behavior: {
     skipInterval: 15,
@@ -40,6 +45,7 @@ const DEFAULT_THEME = {
     showRewindButton: true,
     showForwardButton: true,
     showPlayPauseButton: true,
+    showSettingsButton: true,
     showFullscreenButton: false,
     controls: true,
   },
@@ -208,6 +214,7 @@ object PlayerThemeGenerated {
     const val SHOW_REWIND_BUTTON: Boolean = ${Boolean(behavior.showRewindButton)}
     const val SHOW_FORWARD_BUTTON: Boolean = ${Boolean(behavior.showForwardButton)}
     const val SHOW_PLAY_PAUSE_BUTTON: Boolean = ${Boolean(behavior.showPlayPauseButton)}
+    const val SHOW_SETTINGS_BUTTON: Boolean = ${Boolean(behavior.showSettingsButton)}
     const val SHOW_FULLSCREEN_BUTTON: Boolean = ${Boolean(behavior.showFullscreenButton)}
 
     // Icon & Notch Asset References
@@ -222,6 +229,8 @@ object PlayerThemeGenerated {
     const val ICON_BACK: String = "${escapeKotlinString(resolvedIcons.back || '')}"
     const val ICON_CAPTIONS: String = "${escapeKotlinString(resolvedIcons.captions || '')}"
     const val ICON_SETTINGS: String = "${escapeKotlinString(resolvedIcons.settings || '')}"
+    const val ICON_MUTE: String = "${escapeKotlinString(resolvedIcons.mute || '')}"
+    const val ICON_UNMUTE: String = "${escapeKotlinString(resolvedIcons.unmute || '')}"
 }
 `;
 
@@ -250,6 +259,7 @@ object PlayerThemeGenerated {
 #define THEME_GEN_SHOW_REWIND_BUTTON ${behavior.showRewindButton ? 'YES' : 'NO'}
 #define THEME_GEN_SHOW_FORWARD_BUTTON ${behavior.showForwardButton ? 'YES' : 'NO'}
 #define THEME_GEN_SHOW_PLAY_PAUSE_BUTTON ${behavior.showPlayPauseButton ? 'YES' : 'NO'}
+#define THEME_GEN_SHOW_SETTINGS_BUTTON ${behavior.showSettingsButton ? 'YES' : 'NO'}
 #define THEME_GEN_SHOW_FULLSCREEN_BUTTON ${behavior.showFullscreenButton ? 'YES' : 'NO'}
 
 // Icon & Notch Asset References
@@ -264,14 +274,14 @@ object PlayerThemeGenerated {
 #define THEME_GEN_ICON_BACK @"${escapeObjCString(resolvedIcons.back || '')}"
 #define THEME_GEN_ICON_CAPTIONS @"${escapeObjCString(resolvedIcons.captions || '')}"
 #define THEME_GEN_ICON_SETTINGS @"${escapeObjCString(resolvedIcons.settings || '')}"
+#define THEME_GEN_ICON_MUTE @"${escapeObjCString(resolvedIcons.mute || '')}"
+#define THEME_GEN_ICON_UNMUTE @"${escapeObjCString(resolvedIcons.unmute || '')}"
 
 #endif /* PlayerThemeGenerated_h */
 `;
 
   const iosFile = path.join(IOS_GEN_DIR, 'PlayerThemeGenerated.h');
   fs.writeFileSync(iosFile, iosHeaderContent, 'utf8');
-  const iosRootFile = path.join(ROOT_DIR, 'ios/VideoPlayer/PlayerThemeGenerated.h');
-  fs.writeFileSync(iosRootFile, iosHeaderContent, 'utf8');
   console.log(`✅ [VideoPlayer AOT] Generated iOS theme: ${path.relative(ROOT_DIR, iosFile)}`);
   console.log('🎉 [VideoPlayer AOT] Build-Time Compilation Completed Successfully.\n');
 }

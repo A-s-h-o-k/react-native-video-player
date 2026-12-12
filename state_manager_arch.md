@@ -18,7 +18,7 @@ The **`PlayerStateCoordinator`** is the cross-platform, headless brain of the vi
 ```mermaid
 graph TD
     subgraph State_Producers ["1. Action Requesters (UI & Controllers)"]
-        UI_Buttons["ControlLayer / CenterSection"]
+        UI_Buttons["ControlLayer & Binders (Playback / Timeline)"]
         OS_Media["OS MediaSession (Lock Screen / Siri / Assistant)"]
         RN_Commands["React Native Ref Commands (play(), seekTo())"]
     end
@@ -100,7 +100,10 @@ struct PlayerSnapshot {
     float playbackRate = 1.0f;
     float volume = 1.0f;
     bool isMuted = false;
+    bool isLooping = false;
     bool isScrubbing = false;
+    double networkPingMs = 0.0;
+    double bandwidthBitrateBps = 0.0;
     int errorCode = 0;
     std::string errorMessage = "";
 };
@@ -322,5 +325,5 @@ graph LR
 2. **CMake Build Target (`src/main/jni/CMakeLists.txt`)**:
    - Compiles `cpp/PlayerStateCoordinator.cpp` and `PlayerStateCoordinatorJni.cpp` directly into React Native's `appmodules` native library target.
 3. **Kotlin Facade (`com.player.core.PlayerStateCoordinator.kt`)**:
-   - Exposes clean Kotlin APIs for `requestPlay()`, `requestPause()`, `startScrubbing()`, `scrubTo()`, and `endScrubbing()`.
+   - Exposes clean Kotlin APIs for `requestPlay()`, `requestPause()`, `requestSeek()`, `requestVolume()`, `requestLoop()`, `notifyEngineNetworkMetrics()`, `startScrubbing()`, `scrubTo()`, and `endScrubbing()`.
 

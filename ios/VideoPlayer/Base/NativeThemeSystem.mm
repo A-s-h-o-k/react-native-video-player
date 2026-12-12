@@ -7,16 +7,47 @@
 
 #import "NativeThemeSystem.h"
 
-static UIColor *ColorFromHexString(NSString *hexString, UIColor *fallbackColor) {
-  if (!hexString || ![hexString isKindOfClass:[NSString class]]) return fallbackColor;
-  
-  NSString *cleanString = [hexString stringByReplacingOccurrencesOfString:@"#" withString:@""];
-  cleanString = [cleanString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-  
+static UIColor * _Nullable ColorFromHexString(NSString * _Nullable colorString, UIColor * _Nullable fallbackColor) {
+  if (!colorString || ![colorString isKindOfClass:[NSString class]]) return fallbackColor;
+
+  NSString *trimmed = [colorString stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (trimmed.length == 0) return fallbackColor;
+
+  NSString *lower = [trimmed lowercaseString];
+  if ([lower hasPrefix:@"rgba("] || [lower hasPrefix:@"rgb("]) {
+    NSRange openRange = [lower rangeOfString:@"("];
+    NSRange closeRange = [lower rangeOfString:@")" options:NSBackwardsSearch];
+    if (openRange.location != NSNotFound && closeRange.location != NSNotFound && closeRange.location > openRange.location) {
+      NSString *inner = [lower substringWithRange:NSMakeRange(openRange.location + 1, closeRange.location - openRange.location - 1)];
+      NSArray<NSString *> *parts = [inner componentsSeparatedByString:@","];
+      if (parts.count >= 3) {
+        CGFloat r = [[parts[0] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue] / 255.0;
+        CGFloat g = [[parts[1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue] / 255.0;
+        CGFloat b = [[parts[2] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue] / 255.0;
+        CGFloat a = (parts.count >= 4)
+          ? [[parts[3] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] doubleValue]
+          : 1.0;
+        return [UIColor colorWithRed:fmax(0.0, fmin(1.0, r))
+                               green:fmax(0.0, fmin(1.0, g))
+                                blue:fmax(0.0, fmin(1.0, b))
+                               alpha:fmax(0.0, fmin(1.0, a))];
+      }
+    }
+    return fallbackColor;
+  }
+
+  NSString *cleanString = [trimmed stringByReplacingOccurrencesOfString:@"#" withString:@""];
+  if (cleanString.length == 3) {
+    unichar c0 = [cleanString characterAtIndex:0];
+    unichar c1 = [cleanString characterAtIndex:1];
+    unichar c2 = [cleanString characterAtIndex:2];
+    cleanString = [NSString stringWithFormat:@"%C%C%C%C%C%C", c0, c0, c1, c1, c2, c2];
+  }
+
   unsigned int rgbValue = 0;
   NSScanner *scanner = [NSScanner scannerWithString:cleanString];
-  if (![scanner scanHexInt:&rgbValue]) return fallbackColor;
-  
+  if (![scanner scanHexInt:&rgbValue] || ![scanner isAtEnd]) return fallbackColor;
+
   if (cleanString.length == 6) {
     return [UIColor colorWithRed:((rgbValue & 0xFF0000) >> 16) / 255.0
                            green:((rgbValue & 0x00FF00) >> 8) / 255.0
@@ -33,6 +64,11 @@ static UIColor *ColorFromHexString(NSString *hexString, UIColor *fallbackColor) 
 
 @implementation NativeThemeSystem
 
++ (nullable UIColor *)colorFromString:(nullable NSString *)colorString
+                             fallback:(nullable UIColor *)fallbackColor {
+  return ColorFromHexString(colorString, fallbackColor);
+}
+
 + (instancetype)sharedTheme {
   static NativeThemeSystem *instance = nil;
   static dispatch_once_t onceToken;
@@ -48,6 +84,25 @@ static UIColor *ColorFromHexString(NSString *hexString, UIColor *fallbackColor) 
     [self resetToDefaults];
   }
   return self;
+}
+
+- (id)copyWithZone:(nullable NSZone *)zone {
+  NativeThemeSystem *copy = [[[self class] allocWithZone:zone] init];
+  copy.accentColor = self.accentColor;
+  copy.trackColor = self.trackColor;
+  copy.bufferColor = self.bufferColor;
+  copy.controlBackgroundColor = self.controlBackgroundColor;
+  copy.textColor = self.textColor;
+  copy.secondaryTextColor = self.secondaryTextColor;
+  copy.cornerRadius = self.cornerRadius;
+  copy.pressScale = self.pressScale;
+  copy.focusScale = self.focusScale;
+  copy.minimumTouchTarget = self.minimumTouchTarget;
+  return copy;
+}
+
+- (instancetype)copyTheme {
+  return [self copy];
 }
 
 - (void)resetToDefaults {

@@ -53,6 +53,7 @@ public:
     void requestPlaybackRate(float rate);
     void requestVolume(float volume);
     void requestMute(bool muted);
+    void requestLoop(bool looping);
     void requestReset();
 
     // 5. Inbound Engine Notifications (From AVPlayer / ExoPlayer)

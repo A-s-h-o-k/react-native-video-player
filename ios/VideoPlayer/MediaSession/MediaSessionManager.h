@@ -24,6 +24,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) id<MediaSessionManagerDelegate> delegate;
 
 - (void)setupRemoteCommandsWithSkipInterval:(NSTimeInterval)interval;
+- (void)updateSkipInterval:(NSTimeInterval)interval;
 - (void)updateNowPlayingInfoWithTitle:(NSString *)title
                           currentTime:(NSTimeInterval)currentTime
                              duration:(NSTimeInterval)duration

@@ -1,9 +1,8 @@
 # Declarative Custom Layout Builder & Server-Driven UI (SDUI) Architecture (`CUSTOM_LAYOUT_SDUI_ARCHITECTURE.md`)
 
-> **Branch**: `feat/declarative-sdui-layout`  
-> **Status**: `[IN PROGRESS]`  
-> **Target Subsystem**: `src/dynamic/` & `src/index.tsx`  
-> **Scope**: Tier 2 (Compound Headless Components) & Tier 3 (Dynamic Server-Driven UI Engine)
+> **Active Implementation Status (`feat/unified-aot-control-layer`)**: On this branch, the custom layout pipeline has been **unified into the 100% Native AOT Layout Engine** ([native_layout_engine_arch.md](file:///Users/ashokammineni/video-player/new_2/Player/native_layout_engine_arch.md), [scripts/build-layout.js](file:///Users/ashokammineni/video-player/new_2/Player/scripts/build-layout.js), `enableCustomLayout`, Option B partial `"sections"` overrides, pill containers, `"player:toggleMute"`, `onCustomAction`, lightweight production `NativeLayoutResult`, and test-only `NativeLayoutInflater`). The historical JSX `src/dynamic/` design below is preserved for v2.0 runtime OTA SDUI reference; `src/dynamic/` is not active in `src/`.
+> **Original Design Branch**: `feat/declarative-sdui-layout`  
+> **Target Subsystem (Active)**: `scripts/build-layout.js`, `src/default-player-layout.json`, `NativeLayoutResult.*` (runtime) / test-only `NativeLayoutInflater.*`, `ControlLayer.*` + modular binders (`ControlLayerState`, `PlaybackControlsBinder`, `ChromeControlsBinder`, `TimelineBinder`, `SettingsMenuCoordinator`)
 
 ---
 
@@ -64,8 +63,8 @@ The goal of this initiative is to deliver **maximum customization** for the Reac
 All code and documents in this branch must strictly adhere to the project rules defined in [AGENTS.md](file:///Users/ashokammineni/video-player/new_2/Player/AGENTS.md):
 
 ### A. Strict Invariance Rules
-* **Rule 4 (Section Layout & Positioning Invariance)**: Never alter, adjust, refactor, or displace the layout, coordinate positioning, constraints, margins, paddings, anchors, or safe-area insets of any existing native controls (`TopSection`, `CenterSection`, `BottomSection`, `ControlLayer`, Menu overlays) without explicit prior confirmation and approval.
-* **Rule 5 (ControlLayer & Video Renderer Alignment Invariance)**: The `ControlLayer` and the native video renderer surface (`AVPlayerLayer` on iOS, `PlayerView`/`SurfaceView` on Android) must always attach at the exact same origin point and share identical coordinate bounds.
+* **Rule 4 (Section Layout & Positioning Invariance)**: Never alter, adjust, refactor, or displace the layout, coordinate positioning, constraints, margins, paddings, anchors, or safe-area insets of any existing native controls (`top_bar`, `center_controls`, `bottom_bar` — previously `TopSection`, `CenterSection`, `BottomSection` — `ControlLayer`, Menu overlays) without explicit prior confirmation and approval.
+* **Rule 5 (ControlLayer & Video Renderer Alignment Invariance)**: The `ControlLayer` and the native video renderer surface (`AVPlayerLayer` on iOS, `VideoSurfaceContainer` / `SurfaceView` on Android) must always attach at the exact same origin point and share identical coordinate bounds.
 
 ### B. Core Engineering Principles
 1. **Cross-Platform (Mobile & TV First)**: Full support for iOS, Android, tvOS, and Android TV / Fire TV, including remote D-pad focus traversal and minimum hit targets ($\ge 44\times 44\text{pt}$ Apple, $\ge 48\times 48\text{dp}$ Android).

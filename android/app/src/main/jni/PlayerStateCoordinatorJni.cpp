@@ -169,6 +169,8 @@ public:
         bufferMethod_ = env->GetMethodID(clazz, "onBufferUpdated", "(DD)V");
         muteMethod_ = env->GetMethodID(clazz, "onMuteChanged", "(ZF)V");
         rateMethod_ = env->GetMethodID(clazz, "onPlaybackRateChanged", "(F)V");
+        networkMetricsMethod_ = env->GetMethodID(clazz, "onNetworkMetricsUpdated", "(DD)V");
+        volumeMethod_ = env->GetMethodID(clazz, "onVolumeChanged", "(F)V");
         errorMethod_ = env->GetMethodID(clazz, "onError", "(ILjava/lang/String;)V");
         env->DeleteLocalRef(clazz);
     }
@@ -241,6 +243,30 @@ public:
         }
     }
 
+    void onNetworkMetricsUpdated(double pingMs, double bandwidthBitrateBps) override {
+        JNIEnv* env = getEnv();
+        if (env && callback_ && networkMetricsMethod_) {
+            env->CallVoidMethod(callback_, networkMetricsMethod_, static_cast<jdouble>(pingMs), static_cast<jdouble>(bandwidthBitrateBps));
+            if (env->ExceptionCheck()) {
+                env->ExceptionDescribe();
+                env->ExceptionClear();
+                return;
+            }
+        }
+    }
+
+    void onVolumeChanged(float volume) override {
+        JNIEnv* env = getEnv();
+        if (env && callback_ && volumeMethod_) {
+            env->CallVoidMethod(callback_, volumeMethod_, static_cast<jfloat>(volume));
+            if (env->ExceptionCheck()) {
+                env->ExceptionDescribe();
+                env->ExceptionClear();
+                return;
+            }
+        }
+    }
+
     void onError(int errorCode, const std::string& message) override {
         JNIEnv* env = getEnv();
         if (env && callback_ && errorMethod_) {
@@ -266,6 +292,8 @@ private:
     jmethodID bufferMethod_ = nullptr;
     jmethodID muteMethod_ = nullptr;
     jmethodID rateMethod_ = nullptr;
+    jmethodID networkMetricsMethod_ = nullptr;
+    jmethodID volumeMethod_ = nullptr;
     jmethodID errorMethod_ = nullptr;
 };
 
@@ -378,6 +406,39 @@ Java_com_player_core_PlayerStateCoordinator_nativeRequestPlaybackRate(
 }
 
 JNIEXPORT void JNICALL
+Java_com_player_core_PlayerStateCoordinator_nativeRequestVolume(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jlong handle,
+        jfloat volume) {
+    if (handle == 0) return;
+    auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
+    context->coordinator->requestVolume(volume);
+}
+
+JNIEXPORT void JNICALL
+Java_com_player_core_PlayerStateCoordinator_nativeRequestMute(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jlong handle,
+        jboolean muted) {
+    if (handle == 0) return;
+    auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
+    context->coordinator->requestMute(muted == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_player_core_PlayerStateCoordinator_nativeRequestLoop(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jlong handle,
+        jboolean looping) {
+    if (handle == 0) return;
+    auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
+    context->coordinator->requestLoop(looping == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_player_core_PlayerStateCoordinator_nativeStartScrubbing(
         JNIEnv * /* env */,
         jobject /* this */,
@@ -451,6 +512,18 @@ Java_com_player_core_PlayerStateCoordinator_nativeNotifyEngineBuffer(
     if (handle == 0) return;
     auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
     context->coordinator->notifyEngineBuffer(bufferedTime);
+}
+
+JNIEXPORT void JNICALL
+Java_com_player_core_PlayerStateCoordinator_nativeNotifyEngineNetworkMetrics(
+        JNIEnv * /* env */,
+        jobject /* this */,
+        jlong handle,
+        jdouble pingMs,
+        jdouble bandwidthBitrateBps) {
+    if (handle == 0) return;
+    auto context = reinterpret_cast<AndroidCoordinatorContext*>(handle);
+    context->coordinator->notifyEngineNetworkMetrics(pingMs, bandwidthBitrateBps);
 }
 
 JNIEXPORT void JNICALL

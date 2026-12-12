@@ -1,11 +1,24 @@
 package com.player
 
+import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 class MainActivity : ReactActivity() {
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    addOnPictureInPictureModeChangedListener { info ->
+      ReactVideoPlayer.dispatchOnPictureInPictureModeChanged(this, info.isInPictureInPictureMode)
+    }
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    ReactVideoPlayer.dispatchOnUserLeaveHint(this)
+  }
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule

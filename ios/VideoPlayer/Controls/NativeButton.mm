@@ -23,6 +23,8 @@
     _buttonSize = size;
     _buttonStyle = style;
     _customDimension = 48.0;
+    _preferredIconPointSize = (size == NativeButtonSizeLarge) ? 32.0 : (size == NativeButtonSizeSmall ? 16.0 : 22.0);
+    _preferredIconWeight = (size == NativeButtonSizeLarge) ? UIImageSymbolWeightBold : UIImageSymbolWeightSemibold;
     [self setupButtonViews];
     [self applyStyleAndSize];
   }
@@ -35,6 +37,8 @@
     _buttonSize = NativeButtonSizeMedium;
     _buttonStyle = NativeButtonStyleTranslucentCircle;
     _customDimension = 48.0;
+    _preferredIconPointSize = 22.0;
+    _preferredIconWeight = UIImageSymbolWeightSemibold;
     [self setupButtonViews];
     [self applyStyleAndSize];
   }
@@ -47,6 +51,8 @@
     _buttonSize = NativeButtonSizeMedium;
     _buttonStyle = NativeButtonStyleTranslucentCircle;
     _customDimension = 48.0;
+    _preferredIconPointSize = 22.0;
+    _preferredIconWeight = UIImageSymbolWeightSemibold;
     [self setupButtonViews];
     [self applyStyleAndSize];
   }
@@ -57,6 +63,8 @@
   self.translatesAutoresizingMaskIntoConstraints = NO;
   self.isAccessibilityElement = YES;
   self.accessibilityTraits = UIAccessibilityTraitButton;
+  [self setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  [self setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
   // 1. Icon Image View
   _iconImageView = [[UIImageView alloc] initWithFrame:CGRectZero];
@@ -123,7 +131,7 @@
       break;
   }
 
-  NativeThemeSystem *theme = [NativeThemeSystem sharedTheme];
+  NativeThemeSystem *theme = self.activeTheme ?: [NativeThemeSystem sharedTheme];
 
   switch (self.buttonStyle) {
     case NativeButtonStyleTranslucentCircle:
@@ -174,6 +182,11 @@
    fallbackSystemIcon:(NSString *)fallbackSystemIcon
             pointSize:(CGFloat)pointSize
                weight:(UIImageSymbolWeight)weight {
+  if (pointSize > 0) {
+    _preferredIconPointSize = pointSize;
+    _preferredIconWeight = weight;
+  }
+  CGFloat resolvedPt = _preferredIconPointSize > 0 ? _preferredIconPointSize : 22.0;
   if (iconSource && iconSource.length > 0) {
     // 1. Local filesystem path
     if ([iconSource hasPrefix:@"file://"] || [iconSource hasPrefix:@"/"]) {
@@ -215,7 +228,7 @@
         return;
       }
       
-      UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:pointSize weight:weight];
+      UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:resolvedPt weight:_preferredIconWeight];
       UIImage *symbolImg = [UIImage systemImageNamed:iconSource withConfiguration:config];
       if (symbolImg) {
         self.iconImageView.image = symbolImg;
@@ -226,7 +239,7 @@
   }
 
   // Fallback to system icon
-  [self setSystemIcon:fallbackSystemIcon pointSize:pointSize weight:weight];
+  [self setSystemIcon:fallbackSystemIcon pointSize:resolvedPt weight:_preferredIconWeight];
 }
 
 #pragma mark - Badge / Label

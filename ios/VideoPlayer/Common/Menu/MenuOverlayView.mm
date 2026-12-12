@@ -6,7 +6,7 @@
 //
 
 #import "MenuOverlayView.h"
-#import "../CommonButton.h"
+#import "../../Controls/NativeButton.h"
 
 @implementation MenuItem
 
@@ -189,9 +189,9 @@
 @property (nonatomic, strong) UIView *scrimView;
 @property (nonatomic, strong) UIVisualEffectView *cardBlurView;
 @property (nonatomic, strong) UIView *headerView;
-@property (nonatomic, strong) CommonButton *backButton;
+@property (nonatomic, strong) NativeButton *backButton;
 @property (nonatomic, strong) UILabel *titleLabel;
-@property (nonatomic, strong) CommonButton *closeButton;
+@property (nonatomic, strong) NativeButton *closeButton;
 @property (nonatomic, strong) UIScrollView *scrollView;
 @property (nonatomic, strong) UIStackView *rowsStackView;
 
@@ -268,13 +268,13 @@
   self.headerView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.04];
   [cardContent addSubview:self.headerView];
 
-  self.backButton = [[CommonButton alloc] initWithSize:CommonButtonSizeSmall style:CommonButtonStyleClear];
+  self.backButton = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleClear];
   [self.backButton setSystemIcon:@"chevron.backward" pointSize:15 weight:UIImageSymbolWeightSemibold];
   [self.backButton configureAccessibilityWithLabel:@"Back" hint:@"Navigates to previous menu"];
   self.backButton.hidden = YES;
   __weak MenuOverlayView *weakSelf = self;
-  self.backButton.onTap = ^(CommonButton * _Nonnull button) {
-    (void)button;
+  self.backButton.onTap = ^(__kindof NativeBaseControl * _Nonnull control) {
+    (void)control;
     [weakSelf popNavigation];
   };
   [self.headerView addSubview:self.backButton];
@@ -286,11 +286,11 @@
   self.titleLabel.text = @"Settings";
   [self.headerView addSubview:self.titleLabel];
 
-  self.closeButton = [[CommonButton alloc] initWithSize:CommonButtonSizeSmall style:CommonButtonStyleClear];
+  self.closeButton = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleClear];
   [self.closeButton setSystemIcon:@"xmark" pointSize:14 weight:UIImageSymbolWeightBold];
   [self.closeButton configureAccessibilityWithLabel:@"Close" hint:@"Dismisses menu"];
-  self.closeButton.onTap = ^(CommonButton * _Nonnull button) {
-    (void)button;
+  self.closeButton.onTap = ^(__kindof NativeBaseControl * _Nonnull control) {
+    (void)control;
     [weakSelf dismissAnimated:YES];
   };
   [self.headerView addSubview:self.closeButton];

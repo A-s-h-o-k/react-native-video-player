@@ -23,5 +23,7 @@ interface PlayerStateObserver {
     fun onBufferUpdated(bufferedTime: Double, percentage: Double)
     fun onMuteChanged(isMuted: Boolean, volume: Float)
     fun onPlaybackRateChanged(rate: Float)
+    fun onNetworkMetricsUpdated(pingMs: Double, bandwidthBitrateBps: Double) {}
+    fun onVolumeChanged(volume: Float) {}
     fun onError(errorCode: Int, message: String)
 }

@@ -10,10 +10,17 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface NativeThemeSystem : NSObject
+@interface NativeThemeSystem : NSObject <NSCopying>
 
 /** Shared singleton instance */
 + (instancetype)sharedTheme;
+
+/** Creates an isolated mutable copy of this theme */
+- (instancetype)copyTheme;
+
+/** Parses #RGB, #RRGGBB, #RRGGBBAA, rgb(...), or rgba(...) into a UIColor */
++ (nullable UIColor *)colorFromString:(nullable NSString *)colorString
+                             fallback:(nullable UIColor *)fallbackColor;
 
 /** Brand accent highlight color (thumb, progress, focus rings) */
 @property (nonatomic, strong) UIColor *accentColor;

@@ -43,8 +43,12 @@ typedef void (^NativeScrubberTimeBlock)(NativeScrubber *scrubber, NSTimeInterval
 @property (nonatomic, copy, nullable) NativeScrubberTimeBlock onScrubUpdate;
 @property (nonatomic, copy, nullable) NativeScrubberTimeBlock onScrubEnd;
 
-/** Underlying UIKit slider */
+/** Underlying UIKit slider (iOS) */
+#if !TARGET_OS_TV
 @property (nonatomic, strong, readonly) UISlider *slider;
+#else
+@property (nonatomic, strong, readonly) UIProgressView *tvProgressView;
+#endif
 
 /** Underlying UIKit buffer progress view */
 @property (nonatomic, strong, readonly) UIProgressView *bufferProgressView;

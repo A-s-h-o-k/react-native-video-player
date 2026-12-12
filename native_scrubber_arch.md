@@ -114,7 +114,7 @@ By subclassing `NativeBaseControl`, **`NativeScrubber` inherits 100% of the foun
 | **Micro-Press** | Disabled (`enablePressPhysics = NO`) | Disabled (`enablePressPhysics = false`) |
 | **Immunity Mode**| `NativeImmunityModeWhileActive` | `NativeImmunityMode.WHILE_ACTIVE` |
 | **Touch Target** | Inherited from `NativeBaseControl` ($\ge 44\text{pt}$) | Inherited from `NativeBaseControl` ($\ge 48\text{dp}$) |
-| **Progress View**| `UISlider` (continuous, minimumTrackTintColor) | `SeekBar` (`progressTintList`, max 1000) |
+| **Progress View**| `NativeTrackSlider` (`UISlider` subclass scaling `trackRectForBounds:` to `trackHeight`, continuous, minimumTrackTintColor) on iOS; `UIProgressView` fallback on tvOS | `SeekBar` with dynamic `LayerDrawable` (`trackHeightDp`), oval `GradientDrawable` thumb (`thumbDiameterDp`), and max 1000 |
 | **Buffer Track** | `UIProgressView` layered behind slider | `SeekBar.secondaryProgressTintList` |
 | **Scrub Events** | `onScrubStart`, `onScrubUpdate`, `onScrubEnd` | `onScrubStart`, `onScrubUpdate`, `onScrubEnd` |
 | **Accessibility**| `UIAccessibilityTraitAdjustable` (10s step) | `AccessibilityNodeInfoCompat.ACTION_SCROLL_FORWARD/BACKWARD` |

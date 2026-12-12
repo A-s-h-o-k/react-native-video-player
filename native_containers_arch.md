@@ -51,31 +51,34 @@ A critical challenge with container views in video player overlays is **ghost-ta
 
 ### A. `NativeRow`
 - **iOS**: Subclass of `UIStackView` with `axis = UILayoutConstraintAxisHorizontal`.
-- **Android**: Subclass of `LinearLayout` with `orientation = LinearLayout.HORIZONTAL`.
+- **Android**: Subclass of `LinearLayout` with `orientation = LinearLayout.HORIZONTAL`. Applies `setSpacingDp` via transparent `GradientDrawable` dividers with `LinearLayout.SHOW_DIVIDER_MIDDLE` and attaches explicit `LinearLayout.LayoutParams` (`MATCH_PARENT` / `WRAP_CONTENT`, weight `1.0f` for `NativeSpacer` and `NativeScrubber`).
 - **Properties**:
   - `spacing`: Inter-item spacing in pt/dp (default: `12.0`).
   - `alignment`: Center, Top, Bottom, Fill.
   - `padding`: Custom edge insets (`layoutMargins` on iOS, `setPadding` on Android).
   - `touchPassThrough`: When `YES`/`true` (default), empty areas do not intercept touches.
+  - `Card / Pill Styling`: Optional `backgroundColor`, `cornerRadius`, `borderColor`, and `borderWidth` via `setContainerBackgroundColor:...` (iOS) / `setContainerStyle(...)` (Android `GradientDrawable` + `clipToOutline`).
 
 ### B. `NativeColumn`
 - **iOS**: Subclass of `UIStackView` with `axis = UILayoutConstraintAxisVertical`.
-- **Android**: Subclass of `LinearLayout` with `orientation = LinearLayout.VERTICAL`.
+- **Android**: Subclass of `LinearLayout` with `orientation = LinearLayout.VERTICAL`. Applies `setSpacingDp` via `SHOW_DIVIDER_MIDDLE` vertical transparent dividers and explicit `LinearLayout.LayoutParams` (`MATCH_PARENT` / `WRAP_CONTENT`, `weight = 1.0f` for `NativeSpacer`).
 - **Properties**:
   - `spacing`: Inter-item spacing in pt/dp (default: `8.0`).
   - `alignment`: Center, Leading, Trailing, Fill.
   - `padding`: Custom edge insets.
   - `touchPassThrough`: Defaults to `YES`/`true`.
+  - `Card / Pill Styling`: Optional `backgroundColor`, `cornerRadius`, `borderColor`, and `borderWidth`.
 
 ### C. `NativeCenterCluster`
-- Specially tuned horizontal container for hero center controls (Rewind 15s, Hero Play/Pause 72pt, Forward 15s).
-- Subclasses `NativeRow` with default alignment centered and generous spacing ($24\text{pt}$ / $24\text{dp}$).
+- Specially tuned horizontal container for hero center controls (Rewind, Hero Play/Pause, Forward) with $24\text{pt}$ / $24\text{dp}$ default spacing and optional pill styling hugging the centered buttons.
+- **iOS (`NativeContainers.mm`)**: Implemented as a `UIView` pass-through wrapper containing an internally centered `NativeRow`, so full-width parent `NativeColumn` stacks never stretch or spread center buttons apart (pill styles apply directly to `innerRow`).
+- **Android (`NativeContainers.kt`)**: Centered horizontal `LinearLayout` with `24dp` divider spacing added with `WRAP_CONTENT` width + `Gravity.CENTER_HORIZONTAL` inside `NativeColumn`.
 - Overrides `hitTest` to pass through clicks anywhere outside the actual circular buttons.
 
 ### D. `NativeSpacer`
-- Expanding placeholder that pushes adjacent items apart (e.g. pushes title label to the left and captions/settings buttons to the right).
-- **iOS**: `UIView` with `userInteractionEnabled = NO`, transparent background, and `UILayoutPriorityDefaultLow` horizontal and vertical content hugging and compression resistance.
-- **Android**: `View` with `isClickable = false` and `LinearLayout.LayoutParams(0, 0, 1.0f)`.
+- Expanding placeholder that pushes adjacent items apart symmetrically (e.g., centering `center_controls` vertically in the root column, or pushing controls to edges inside a row).
+- **iOS**: `UIView` with `userInteractionEnabled = NO`, transparent background, and `UILayoutPriorityDefaultLow` horizontal and vertical content hugging and compression resistance. `NativeRow` and `NativeColumn` automatically constrain sibling `NativeSpacer` instances to equal widths / equal heights (`priority = 750`).
+- **Android**: `View` with `isClickable = false` and `LinearLayout.LayoutParams(0, 0, 1.0f)` so sibling spacers distribute remaining space equally.
 
 ---
 
@@ -83,10 +86,11 @@ A critical challenge with container views in video player overlays is **ghost-ta
 
 | Capability | iOS (`NativeContainers.mm`) | Android (`NativeContainers.kt`) |
 | :--- | :--- | :--- |
-| **`NativeRow` Base** | `UIStackView` (`axis = Horizontal`) | `LinearLayout` (`orientation = HORIZONTAL`) |
-| **`NativeColumn` Base** | `UIStackView` (`axis = Vertical`) | `LinearLayout` (`orientation = VERTICAL`) |
+| **`NativeRow` Base** | `UIStackView` (`axis = Horizontal`) | `LinearLayout` (`orientation = HORIZONTAL`) + `SHOW_DIVIDER_MIDDLE` spacing |
+| **`NativeColumn` Base** | `UIStackView` (`axis = Vertical`) | `LinearLayout` (`orientation = VERTICAL`) + `SHOW_DIVIDER_MIDDLE` spacing |
 | **Touch Pass-Through** | `hitTest:withEvent:` returns `nil` on `self` | `isClickable = false`, pass through unhandled |
-| **`NativeSpacer`** | `UIView` with low hugging priority | `View` with `layout_weight = 1.0f` |
+| **`NativeSpacer`** | `UIView` with low hugging + equal-dimension sibling constraints | `View` with `layout_weight = 1.0f` |
 | **Padding** | `layoutMargins` + `layoutMarginsRelativeArrangement` | `setPadding(left, top, right, bottom)` |
 | **Alignment** | `UIStackViewAlignmentCenter / Leading / Fill` | `Gravity.CENTER / START / FILL` |
-| **Center Cluster** | Specialized centered stack ($24\text{pt}$ spacing) | Specialized centered linear layout ($24\text{dp}$ spacing) |
+| **Center Cluster** | `UIView` wrapper centering inner `NativeRow` ($24\text{pt}$ spacing) | Centered horizontal `LinearLayout` (`WRAP_CONTENT`, $24\text{dp}$ spacing) |
+| **Pill / Card Styling** | `ApplyContainerCardStyle` (`backgroundColor`, `cornerRadius`, `borderColor`/`borderWidth`) | `GradientDrawable` + `clipToOutline` (`setContainerStyle(...)`) |

@@ -15,7 +15,7 @@ This specification defines a future **opt-in pluggable codec architecture** so c
 1. **Zero Default Binary Bloat**: Default builds remain 100% OS-native (`AVPlayer` + `Media3` without third-party decoder binaries). Extra codecs are strictly **opt-in at build time**.
 2. **Hardware-First Decoding (`'auto'` Policy)**: Prefer OS hardware decoders (`AVPlayer` / `MediaCodec`) for battery life, thermal limits, and DRM; invoke optional software decoders only when the OS cannot decode the track or when explicitly requested.
 3. **Shared C++ Coordinator Invariance**: All playback state, scrubbing, and overlay lifecycle continue running through [PlayerStateCoordinator](file:///Users/ashokammineni/video-player/new_2/Player/cpp/PlayerStateCoordinator.hpp) and [IPlaybackEngineBridge](file:///Users/ashokammineni/video-player/new_2/Player/cpp/IPlaybackEngineBridge.hpp).
-4. **Layout & Surface Alignment Invariance (`AGENTS.md` Rules 4 & 5)**: Any fallback video rendering surface (`AVSampleBufferDisplayLayer`, custom `UIView`/`CALayer`, or Media3 `PlayerView`) must attach at the exact same origin, coordinate bounds, and safe-area insets as `ControlLayer`.
+4. **Layout & Surface Alignment Invariance (`AGENTS.md` Rules 4 & 5)**: Any fallback video rendering surface (`AVSampleBufferDisplayLayer`, custom `UIView`/`CALayer`, or `VideoSurfaceContainer` / `SurfaceView`) must attach at the exact same origin, coordinate bounds, and safe-area insets as `ControlLayer`.
 5. **App Store & License Hygiene**: Prefer permissive **BSD / MIT / LGPL** decoders (e.g., `dav1d`, `libvpx`, LGPL FFmpeg builds) over GPL builds (`x264`/`x265`) for commercial closed-source mobile apps.
 
 ---
@@ -24,7 +24,7 @@ This specification defines a future **opt-in pluggable codec architecture** so c
 
 | Platform | Engine & SDK Baseline | Included Streaming Modules | Built-In Codec Detection |
 | :--- | :--- | :--- | :--- |
-| **Android / Android TV** | `Media3 ExoPlayer 1.8.0` (`minSdkVersion = 24`) | `media3-exoplayer-hls`, `media3-exoplayer-dash`, `DefaultMediaSourceFactory` | Checks `C.TRACK_TYPE_VIDEO` `isSupported` in [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt#L335-L348); emits `onUnsupportedVideo` + error `1001`. |
+| **Android / Android TV** | `Media3 ExoPlayer 1.8.0` (`minSdkVersion = 24`) | Opt-in `media3-exoplayer-hls` (`playerIncludeHls`), `media3-exoplayer-dash` (`playerIncludeDash`), scoped `ExtractorsFactory` (`playerFullExtractors=false`) | Checks `C.TRACK_TYPE_VIDEO` `isSupported` in [ReactVideoPlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ReactVideoPlayer.kt#L335-L348); emits `onUnsupportedVideo` + error `1001`. |
 | **iOS / tvOS** | `AVFoundation` / `AVPlayer` (`iOS 15.1+`) | Native HLS, MP4/fMP4, progressive HTTP/file | Checks `AVAssetTrack.isPlayable` & `isDecodable` in [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm#L322-L341); emits `onUnsupportedVideo` + error `1001`. |
 
 ---
@@ -74,7 +74,7 @@ export type DecoderMode = 'auto' | 'hardware' | 'software';
 ## 4. Platform-Specific Designs
 
 ### A. Android / Android TV (`Media3 ExoPlayer`)
-`ExoPlayer` natively supports extension renderers without replacing `PlayerView` or `DefaultMediaSourceFactory`:
+`ExoPlayer` natively supports extension renderers without replacing `VideoSurfaceContainer` or `NetworkAuthManager.buildMediaSourceFactory()`:
 
 1. **Gradle Opt-In Flags** (in `android/gradle.properties` & `android/app/build.gradle`):
    * `playerEnableAv1=true|false` (default `false`)

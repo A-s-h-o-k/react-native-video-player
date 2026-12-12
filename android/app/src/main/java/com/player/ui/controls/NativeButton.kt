@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.util.AttributeSet
@@ -68,8 +69,12 @@ open class NativeButton @JvmOverloads constructor(
     /** Action identifier for coordinator action dispatch (e.g. "player:togglePlay") */
     var actionIdentifier: String? = null
 
+    /** Node identifier from layout JSON (e.g. "btn_next") */
+    var controlIdentifier: String? = null
+
     val iconImageView: ImageView = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.CENTER_INSIDE
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        adjustViewBounds = true
         setColorFilter(Color.WHITE)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -124,16 +129,19 @@ open class NativeButton @JvmOverloads constructor(
             NativeButtonSize.CUSTOM -> if (customDimensionDp > 0) customDimensionDp else 48
         }
         val resolvedPx = dpToPx(resolvedDp)
+        val maxIconPx = (resolvedPx * 0.65f).toInt()
+        iconImageView.maxWidth = maxIconPx
+        iconImageView.maxHeight = maxIconPx
 
         // Background shape & color
         val shapeDrawable = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             when (buttonStyle) {
                 NativeButtonStyle.TRANSLUCENT_CIRCLE -> {
-                    setColor(NativeThemeSystem.controlBackgroundColor)
+                    setColor(activeTheme.controlBackgroundColor)
                 }
                 NativeButtonStyle.SOLID -> {
-                    setColor(Color.parseColor("#E61A1A1A"))
+                    setColor(Color.parseColor("#FF262626"))
                 }
                 NativeButtonStyle.CLEAR -> {
                     setColor(Color.TRANSPARENT)
@@ -209,6 +217,18 @@ open class NativeButton @JvmOverloads constructor(
             }
         }
         iconImageView.setImageResource(fallbackResId)
+    }
+
+    fun setImageResource(resId: Int) {
+        iconImageView.setImageResource(resId)
+        badgeTextView.visibility = View.GONE
+    }
+
+    fun setImageDrawable(drawable: Drawable?) {
+        iconImageView.setImageDrawable(drawable)
+        if (drawable != null) {
+            badgeTextView.visibility = View.GONE
+        }
     }
 
     fun setBadgeText(text: String?) {

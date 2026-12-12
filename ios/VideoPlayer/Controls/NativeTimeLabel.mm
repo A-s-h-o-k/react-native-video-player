@@ -74,6 +74,8 @@ static NSString *SpokenTimeString(NSTimeInterval seconds) {
   self.translatesAutoresizingMaskIntoConstraints = NO;
   self.enablePressPhysics = NO; // Text labels do not scale on touch
   self.isAccessibilityElement = YES;
+  [self setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+  [self setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
   
   _currentTime = 0.0;
   _duration = 0.0;

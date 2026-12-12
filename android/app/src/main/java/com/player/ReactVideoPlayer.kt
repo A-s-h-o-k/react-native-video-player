@@ -2,14 +2,19 @@ package com.player
 
 import android.app.Activity
 import android.app.Dialog
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.AttributeSet
+import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import java.lang.ref.WeakReference
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.MediaMetadata
@@ -64,6 +69,28 @@ class ReactVideoPlayer : FrameLayout {
     private var isLooping: Boolean = false
     private var posterImageView: ImageView? = null
     private var posterUrl: String? = null
+    private var hasExplicitPoster: Boolean = false
+    private var hasStartedPlayback: Boolean = false
+    private var pendingSeekSeconds: Double? = null
+    private var controlsAllowedProp: Boolean = true
+    private var isInPictureInPictureMode: Boolean = false
+    private var isLayoutPassScheduled: Boolean = false
+    private var isPerformingLayoutPass: Boolean = false
+    private val measureAndLayoutRunnable = Runnable {
+        isLayoutPassScheduled = false
+        if (isAttachedToWindow && !isFullscreen && width > 0 && height > 0) {
+            isPerformingLayoutPass = true
+            try {
+                measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                )
+                layout(left, top, right, bottom)
+            } finally {
+                isPerformingLayoutPass = false
+            }
+        }
+    }
 
     private var isLifecycleRegistered: Boolean = false
     private val lifecycleEventListener = object : LifecycleEventListener {
@@ -78,6 +105,15 @@ class ReactVideoPlayer : FrameLayout {
         }
 
         override fun onHostPause() {
+            val activityInPip = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                findActivity(context)?.isInPictureInPictureMode == true
+            } else {
+                false
+            }
+            if (isInPictureInPictureMode || activityInPip) {
+                // Keep playing inside Picture-in-Picture window (matching iOS PiP lifecycle)
+                return
+            }
             // Automatically pause playback when app is minimized or backgrounded (matching iOS)
             if (::playerRef.isInitialized) {
                 val pos = playerRef.player.currentPosition
@@ -138,7 +174,7 @@ class ReactVideoPlayer : FrameLayout {
                     coordinator.requestPlay()
                 }
                 if (::playerRef.isInitialized) {
-                    playerRef.player.volume = 1.0f
+                    playerRef.player.volume = if (isMuted) 0f else currentVolume
                 }
             }
 
@@ -154,7 +190,7 @@ class ReactVideoPlayer : FrameLayout {
 
             override fun onAudioFocusDuck() {
                 if (::playerRef.isInitialized) {
-                    playerRef.player.volume = 0.2f
+                    playerRef.player.volume = if (isMuted) 0f else (currentVolume * 0.2f)
                 }
             }
 
@@ -172,6 +208,9 @@ class ReactVideoPlayer : FrameLayout {
 
             override fun executePause() {
                 playerRef.pause()
+                if (!wasPlayingBeforeFocusLoss) {
+                    audioFocusManager.abandonFocus()
+                }
             }
 
             override fun executeSeek(seconds: Double) {
@@ -183,11 +222,15 @@ class ReactVideoPlayer : FrameLayout {
             }
 
             override fun executeVolume(volume: Float) {
-                playerRef.player.volume = volume
+                if (::playerRef.isInitialized && !isMuted) {
+                    playerRef.player.volume = volume
+                }
             }
 
             override fun executeMute(muted: Boolean) {
-                playerRef.player.volume = if (muted) 0f else 1f
+                if (::playerRef.isInitialized) {
+                    playerRef.player.volume = if (muted) 0f else currentVolume
+                }
             }
         }
 
@@ -203,7 +246,22 @@ class ReactVideoPlayer : FrameLayout {
                     eventTracker.consumeBufferTransition(newState)?.let { isBuffering ->
                         emitOnBuffer(isBuffering)
                     }
+                    if (newState == PlaybackState.Playing) {
+                        hasStartedPlayback = true
+                        posterImageView?.visibility = View.GONE
+                        if (oldState != PlaybackState.Playing) {
+                            emitResultEvent("onPlay", "success")
+                        }
+                        updatePictureInPictureParams()
+                    } else if (newState == PlaybackState.Paused &&
+                        (oldState == PlaybackState.Playing || oldState == PlaybackState.Buffering)
+                    ) {
+                        emitResultEvent("onPause", "success")
+                        updatePictureInPictureParams()
+                    }
                     if (eventTracker.consumeEndTransition(newState, isLooping)) {
+                        audioFocusManager.abandonFocus()
+                        updatePictureInPictureParams()
                         emitOnEnd()
                     }
                 }
@@ -211,7 +269,10 @@ class ReactVideoPlayer : FrameLayout {
 
             override fun onTimeUpdated(currentTime: Double, duration: Double) {
                 post {
-                    controlLayer.bottomSection.updateTime(currentTime, duration)
+                    if (currentTime > 0.1 && posterImageView?.visibility == View.VISIBLE) {
+                        posterImageView?.visibility = View.GONE
+                    }
+                    controlLayer.updateTime(currentTime, duration)
                     val buffered = if (::playerRef.isInitialized) {
                         playerRef.player.bufferedPosition.coerceAtLeast(0L).toDouble() / 1000.0
                     } else 0.0
@@ -225,11 +286,16 @@ class ReactVideoPlayer : FrameLayout {
 
             override fun onBufferUpdated(bufferedTime: Double, percentage: Double) {
                 post {
-                    controlLayer.bottomSection.updateBuffer(bufferedTime, percentage)
+                    controlLayer.updateBuffer(bufferedTime, percentage)
                 }
             }
 
-            override fun onMuteChanged(isMuted: Boolean, volume: Float) {}
+            override fun onMuteChanged(isMuted: Boolean, volume: Float) {
+                post {
+                    this@ReactVideoPlayer.isMuted = isMuted
+                    controlLayer.setMuted(isMuted)
+                }
+            }
 
             override fun onPlaybackRateChanged(rate: Float) {}
 
@@ -250,7 +316,10 @@ class ReactVideoPlayer : FrameLayout {
             onPlayRequested = { coordinator.requestPlay() },
             onPauseRequested = { coordinator.requestPause() },
             onSeekRequested = { posMs -> coordinator.requestSeek(posMs / 1000.0) }
-        )
+        ).apply {
+            onSkipForwardRequested = { sec -> coordinator.requestStepSeek(sec.toDouble()) }
+            onSkipBackwardRequested = { sec -> coordinator.requestStepSeek(-sec.toDouble()) }
+        }
 
         // 3. Attach ExoPlayer and Coordinator to ControlLayer
         this.posterImageView = ImageView(this.context).apply {
@@ -274,6 +343,7 @@ class ReactVideoPlayer : FrameLayout {
                 else -> PlaybackState.Idle
             }
             if (isPlaying) {
+                hasStartedPlayback = true
                 audioFocusManager.registerNoisyReceiver()
                 if (posterImageView?.visibility == View.VISIBLE) {
                     post {
@@ -306,15 +376,33 @@ class ReactVideoPlayer : FrameLayout {
                     formatHeight.coerceAtLeast(0).toDouble()
                 }
                 emitOnLoad(dur, natWidth, natHeight)
+                emitResultEvent("onScriptLoaded", "success")
+                updatePictureInPictureParams()
+            }
+            if (state == Player.STATE_READY) {
+                pendingSeekSeconds?.let { targetSec ->
+                    pendingSeekSeconds = null
+                    coordinator.requestSeek(targetSec)
+                }
             }
         }
 
-        // 5. Hook video size changes and player/DRM errors
+        // 5. Hook position discontinuities, video size changes, network metrics, and errors
+        playerRef.onPositionDiscontinuityListener = {
+            if (::playerRef.isInitialized) {
+                val cur = playerRef.player.currentPosition.coerceAtLeast(0L).toDouble() / 1000.0
+                coordinator.notifyEngineTime(cur)
+            }
+        }
+        playerRef.onNetworkMetricsListener = { pingMs, throughputBps ->
+            coordinator.notifyEngineNetworkMetrics(pingMs.toDouble(), throughputBps.toDouble())
+        }
         playerRef.onVideoSizeChangedListener = { _, _ ->
             post {
                 if (width > 0 && height > 0) {
                     applySafeAreaLayout(width, height)
                 }
+                updatePictureInPictureParams()
             }
         }
         playerRef.onErrorListener = { code, message ->
@@ -343,6 +431,9 @@ class ReactVideoPlayer : FrameLayout {
         this.controlLayer.onResizeModeSelected = { mode ->
             setResizeMode(mode)
         }
+        this.controlLayer.onCustomActionRequested = { action, controlId ->
+            emitOnCustomAction(action, controlId)
+        }
 
         // 7. Hook metadata resolution & tracks change
         playerRef.onMediaMetadataChangedListener = { mediaMetadata ->
@@ -352,7 +443,16 @@ class ReactVideoPlayer : FrameLayout {
                 val dur = if (::playerRef.isInitialized) playerRef.player.duration.coerceAtLeast(0L) else 0L
                 mediaSessionManager?.updateMetadata(resolved.title, dur)
                 if (resolved.artworkBytes != null) {
-                    thumbnailProvider.loadThumbnail(videoUrl, resolved.artworkBytes, headerMap) { _ -> }
+                    val requestedUrl = videoUrl
+                    thumbnailProvider.loadThumbnail(requestedUrl, resolved.artworkBytes, headerMap) { bmp ->
+                        if (bmp != null && !hasExplicitPoster && !hasStartedPlayback &&
+                            this@ReactVideoPlayer.videoUrl == requestedUrl &&
+                            (!::playerRef.isInitialized || !playerRef.player.isPlaying)
+                        ) {
+                            posterImageView?.setImageBitmap(bmp)
+                            posterImageView?.visibility = View.VISIBLE
+                        }
+                    }
                 }
             }
         }
@@ -370,10 +470,7 @@ class ReactVideoPlayer : FrameLayout {
                 }
             }
         }
-    }
-
-    fun emitOnScriptLoaded() {
-
+        registerInstance(this)
     }
 
     fun setHeaders(headersJson: String?) {
@@ -406,10 +503,18 @@ class ReactVideoPlayer : FrameLayout {
             return
         }
         this.videoUrl = url
+        this.hasStartedPlayback = false
         if (eventTracker.consumeBufferTransition(PlaybackState.Idle) == false) {
             emitOnBuffer(false)
         }
         eventTracker.resetForNewSource()
+        emitResultEvent("onScriptLoading", "success")
+
+        if (url.isBlank()) {
+            emitOnError(1002, "Invalid video URL")
+            return
+        }
+
         this.playerRef.videoUrl = url
         this.playerRef.configureNetwork(headerMap, drmConfig)
 
@@ -419,13 +524,23 @@ class ReactVideoPlayer : FrameLayout {
         val dur = if (::playerRef.isInitialized) playerRef.player.duration.coerceAtLeast(0L) else 0L
         mediaSessionManager?.updateMetadata(initialMetadata.title, dur)
 
-        // Asynchronously fetch or extract preview thumbnail
-        thumbnailProvider.loadThumbnail(url, null, headerMap) { _ -> }
+        // Asynchronously extract fallback preview frame if no explicit poster was supplied
+        thumbnailProvider.loadThumbnail(url, null, headerMap) { bmp ->
+            if (bmp != null && !hasExplicitPoster && !hasStartedPlayback &&
+                this@ReactVideoPlayer.videoUrl == url &&
+                (!::playerRef.isInitialized || !playerRef.player.isPlaying)
+            ) {
+                posterImageView?.setImageBitmap(bmp)
+                posterImageView?.visibility = View.VISIBLE
+            }
+        }
 
+        coordinator.notifyEngineState(PlaybackState.Loading)
         this.playerRef.startPlayer()
         this.playerRef.player.volume = if (isMuted) 0f else currentVolume
         this.playerRef.player.repeatMode = if (isLooping) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-        coordinator.notifyEngineState(PlaybackState.Loading)
+        coordinator.requestVolume(currentVolume)
+        coordinator.requestLoop(isLooping)
     }
 
     fun setTitle(title: String) {
@@ -438,6 +553,12 @@ class ReactVideoPlayer : FrameLayout {
 
     fun setResizeMode(mode: String?) {
         playerRef.setResizeMode(mode)
+        val normalized = when (mode?.lowercase()) {
+            "cover" -> "cover"
+            "stretch" -> "stretch"
+            else -> "contain"
+        }
+        controlLayer.currentResizeMode = normalized
     }
 
     fun setShowSettingsButton(value: Boolean) {
@@ -455,6 +576,9 @@ class ReactVideoPlayer : FrameLayout {
     fun cleanUp() {
         if (isReleased) return
         isReleased = true
+        removeCallbacks(measureAndLayoutRunnable)
+        isLayoutPassScheduled = false
+        unregisterInstance(this)
         if (::playerRef.isInitialized) {
             savedPosition = playerRef.player.currentPosition
         }
@@ -486,7 +610,12 @@ class ReactVideoPlayer : FrameLayout {
 
     fun seekTo(to: Int) {
         if (to < 0) return
-        coordinator.requestSeek(to.toDouble())
+        pendingSeekSeconds = to.toDouble()
+        val state = coordinator.getPlaybackState()
+        if (state != PlaybackState.Idle && state != PlaybackState.Loading) {
+            pendingSeekSeconds = null
+            coordinator.requestSeek(to.toDouble())
+        }
     }
 
     private fun findActivity(context: Context): Activity? {
@@ -558,12 +687,18 @@ class ReactVideoPlayer : FrameLayout {
 
         val availHeight = (height - topInset - bottomInset).coerceAtLeast(0)
 
-        // 1. Measure and position video surface inset by safe area
+        // 1. Measure and position video surface and poster overlay inset by safe area
         if (playerRef.playerView.parent == this) {
             val widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             val heightSpec = MeasureSpec.makeMeasureSpec(availHeight, MeasureSpec.EXACTLY)
             playerRef.playerView.measure(widthSpec, heightSpec)
             playerRef.playerView.layout(0, topInset, width, topInset + availHeight)
+        }
+        if (posterImageView?.parent == this) {
+            val widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+            val heightSpec = MeasureSpec.makeMeasureSpec(availHeight, MeasureSpec.EXACTLY)
+            posterImageView?.measure(widthSpec, heightSpec)
+            posterImageView?.layout(0, topInset, width, topInset + availHeight)
         }
 
         // 2. Position control layer to match exact origin and dimensions of video surface (Rule 5)
@@ -778,7 +913,7 @@ class ReactVideoPlayer : FrameLayout {
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         android.view.Gravity.CENTER
                     )
-                    addView(playerRef.playerView, layoutParams)
+                    addView(playerRef.playerView, 0, layoutParams)
                 }
                 if (controlLayer.parent == null) {
                     addView(
@@ -812,16 +947,31 @@ class ReactVideoPlayer : FrameLayout {
         } catch (_: Exception) {}
     }
 
-    fun emitOnError(code: Int, message: String) {
+    fun emitResultEvent(eventName: String, result: String) {
         try {
             val reactContext = context as? ThemedReactContext ?: return
             val event = Arguments.createMap().apply {
+                putString("result", result)
+            }
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, eventName, event)
+        } catch (_: Exception) {}
+    }
+
+    fun emitOnError(code: Int, message: String) {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            val videoErrorEvent = Arguments.createMap().apply {
                 putInt("code", code)
                 putString("message", message)
             }
             val emitter = reactContext.getJSModule(RCTEventEmitter::class.java)
-            emitter?.receiveEvent(id, "onError", event)
-            emitter?.receiveEvent(id, "onVideoError", event)
+            emitter?.receiveEvent(id, "onVideoError", videoErrorEvent)
+            emitResultEvent("onError", "error")
+            if (!eventTracker.hasEmittedLoad) {
+                emitResultEvent("onScriptError", "error")
+                emitResultEvent("onScriptLoaded", "error")
+            }
         } catch (_: Exception) {}
     }
 
@@ -897,6 +1047,18 @@ class ReactVideoPlayer : FrameLayout {
         } catch (_: Exception) {}
     }
 
+    fun emitOnCustomAction(action: String, controlId: String) {
+        try {
+            val reactContext = context as? ThemedReactContext ?: return
+            val event = Arguments.createMap().apply {
+                putString("action", action)
+                putString("controlId", controlId)
+            }
+            reactContext.getJSModule(RCTEventEmitter::class.java)
+                ?.receiveEvent(id, "onCustomAction", event)
+        } catch (_: Exception) {}
+    }
+
     fun setIconsJson(value: String?) {
         controlLayer.setCustomIconsJson(value)
     }
@@ -915,6 +1077,7 @@ class ReactVideoPlayer : FrameLayout {
 
     fun setSkipInterval(value: Int) {
         controlLayer.setSkipInterval(value)
+        mediaSessionManager?.updateSkipInterval(value)
     }
 
     fun setShowRewindButton(value: Boolean) {
@@ -935,7 +1098,10 @@ class ReactVideoPlayer : FrameLayout {
     }
 
     fun setControlsVisible(value: Boolean) {
-        controlLayer.setControlsVisible(value)
+        controlsAllowedProp = value
+        if (!isInPictureInPictureMode) {
+            controlLayer.setControlsVisible(value)
+        }
     }
 
     fun setEnableCustomLayout(value: Boolean) {
@@ -944,20 +1110,28 @@ class ReactVideoPlayer : FrameLayout {
 
     fun setMuted(muted: Boolean) {
         this.isMuted = muted
-        if (::playerRef.isInitialized) {
+        if (::coordinator.isInitialized) {
+            coordinator.requestMute(muted)
+        } else if (::playerRef.isInitialized) {
             playerRef.player.volume = if (muted) 0f else currentVolume
         }
+        controlLayer.setMuted(muted)
     }
 
     fun setVolume(volume: Float) {
         this.currentVolume = volume.coerceIn(0f, 1f)
-        if (::playerRef.isInitialized && !isMuted) {
+        if (::coordinator.isInitialized) {
+            coordinator.requestVolume(this.currentVolume)
+        } else if (::playerRef.isInitialized && !isMuted) {
             playerRef.player.volume = this.currentVolume
         }
     }
 
     fun setLoop(loop: Boolean) {
         this.isLooping = loop
+        if (::coordinator.isInitialized) {
+            coordinator.requestLoop(loop)
+        }
         if (::playerRef.isInitialized) {
             playerRef.player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         }
@@ -966,26 +1140,165 @@ class ReactVideoPlayer : FrameLayout {
     fun setPoster(poster: String?) {
         this.posterUrl = poster
         if (!poster.isNullOrEmpty()) {
-            thumbnailProvider.loadThumbnail(poster, null, headerMap) { bitmap ->
-                if (bitmap != null) {
+            hasExplicitPoster = true
+            thumbnailProvider.loadImage(poster, headerMap) { bitmap ->
+                if (bitmap != null && this.posterUrl == poster) {
                     post {
-                        posterImageView?.setImageBitmap(bitmap)
-                        if (!::playerRef.isInitialized || !playerRef.player.isPlaying) {
-                            posterImageView?.visibility = View.VISIBLE
+                        if (this.posterUrl == poster) {
+                            posterImageView?.setImageBitmap(bitmap)
+                            if (!hasStartedPlayback && (!::playerRef.isInitialized || !playerRef.player.isPlaying)) {
+                                posterImageView?.visibility = View.VISIBLE
+                            }
                         }
                     }
                 }
             }
         } else {
+            hasExplicitPoster = false
             post {
                 posterImageView?.setImageDrawable(null)
                 posterImageView?.visibility = View.GONE
             }
+            if (videoUrl.isNotBlank() && !hasStartedPlayback) {
+                val urlCopy = videoUrl
+                thumbnailProvider.loadThumbnail(urlCopy, null, headerMap) { bmp ->
+                    if (bmp != null && !hasExplicitPoster && !hasStartedPlayback &&
+                        this.videoUrl == urlCopy &&
+                        (!::playerRef.isInitialized || !playerRef.player.isPlaying)
+                    ) {
+                        posterImageView?.setImageBitmap(bmp)
+                        posterImageView?.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Picture-in-Picture (Native OS Lifecycle Parity with iOS AVPictureInPictureController) ---
+
+    fun enterPictureInPictureIfSupported(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val activity = findActivity(context) ?: return false
+        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            return false
+        }
+        val params = buildPictureInPictureParams() ?: return false
+        return try {
+            if (isFullscreen) {
+                setFullscreen(false, notifyJS = false)
+            }
+            activity.enterPictureInPictureMode(params)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun updatePictureInPictureParams() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val activity = findActivity(context) ?: return
+        if (!activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        val params = buildPictureInPictureParams() ?: return
+        try {
+            activity.setPictureInPictureParams(params)
+        } catch (_: Exception) {}
+    }
+
+    private fun buildPictureInPictureParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val videoSize = if (::playerRef.isInitialized) playerRef.player.videoSize else null
+        val w = (videoSize?.width ?: 0).takeIf { it > 0 } ?: width.takeIf { it > 0 } ?: 16
+        val h = (videoSize?.height ?: 0).takeIf { it > 0 } ?: height.takeIf { it > 0 } ?: 9
+        // Android requires PiP aspect ratio within [1/2.39, 2.39]
+        val rawRatio = w.toFloat() / h.toFloat()
+        val ratio = when {
+            rawRatio > 2.38f -> Rational(238, 100)
+            rawRatio < (1f / 2.38f) -> Rational(100, 238)
+            else -> Rational(w, h)
+        }
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val playing = ::playerRef.isInitialized && playerRef.player.isPlaying
+            builder.setAutoEnterEnabled(playing)
+        }
+        return builder.build()
+    }
+
+    fun onPictureInPictureModeChanged(inPip: Boolean) {
+        if (this.isInPictureInPictureMode == inPip) return
+        this.isInPictureInPictureMode = inPip
+        post {
+            if (inPip) {
+                if (isFullscreen) {
+                    setFullscreen(false, notifyJS = false)
+                }
+                controlLayer.hideControls(animated = false)
+                controlLayer.setControlsAllowed(false)
+            } else {
+                controlLayer.setControlsAllowed(controlsAllowedProp)
+                if (controlsAllowedProp) {
+                    controlLayer.showControls(animated = true)
+                }
+                if (width > 0 && height > 0) {
+                    applySafeAreaLayout(width, height)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val activeInstances = mutableListOf<WeakReference<ReactVideoPlayer>>()
+
+        private fun registerInstance(instance: ReactVideoPlayer) {
+            synchronized(activeInstances) {
+                activeInstances.removeAll { it.get() == null || it.get() === instance }
+                activeInstances.add(WeakReference(instance))
+            }
+        }
+
+        private fun unregisterInstance(instance: ReactVideoPlayer) {
+            synchronized(activeInstances) {
+                activeInstances.removeAll { it.get() == null || it.get() === instance }
+            }
+        }
+
+        fun dispatchOnUserLeaveHint(activity: Activity) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
+            val target = synchronized(activeInstances) {
+                activeInstances.mapNotNull { it.get() }.lastOrNull {
+                    it.isAttachedToWindow && it.findActivity(it.context) === activity &&
+                        playerRefInitializedAndPlaying(it)
+                }
+            }
+            target?.enterPictureInPictureIfSupported()
+        }
+
+        private fun playerRefInitializedAndPlaying(player: ReactVideoPlayer): Boolean {
+            return player::playerRef.isInitialized && player.playerRef.player.isPlaying
+        }
+
+        fun dispatchOnPictureInPictureModeChanged(activity: Activity, isInPip: Boolean) {
+            val matches = synchronized(activeInstances) {
+                activeInstances.mapNotNull { it.get() }.filter {
+                    it.findActivity(it.context) === activity
+                }
+            }
+            matches.forEach { it.onPictureInPictureModeChanged(isInPip) }
+        }
+    }
+
+    override fun requestLayout() {
+        super.requestLayout()
+        // ReactViewGroup swallows child requestLayout(); re-measure/re-layout inline native subtrees on the next frame.
+        if (!isPerformingLayoutPass && !isLayoutPassScheduled && isAttachedToWindow && !isFullscreen && width > 0 && height > 0) {
+            isLayoutPassScheduled = true
+            post(measureAndLayoutRunnable)
         }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        removeCallbacks(measureAndLayoutRunnable)
+        isLayoutPassScheduled = false
         // Do not invoke cleanUp() here: Android detaches views during window focus loss,
         // configuration/orientation transitions, and fullscreen Dialog re-parenting.
         // Terminal cleanup is properly handled by onDropViewInstance() and onHostDestroy().

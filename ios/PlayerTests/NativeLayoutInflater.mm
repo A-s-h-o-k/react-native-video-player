@@ -1,45 +1,39 @@
 //
 //  NativeLayoutInflater.mm
-//  Player
+//  PlayerTests
 //
-//  Universal Native Layout Engine for inflating declarative JSON schemas into
-//  pure native view hierarchies on iOS with zero JSX overlay overhead.
+//  Test-only declarative JSON layout inflater.
 //
 
 #import "NativeLayoutInflater.h"
 
-@interface NativeLayoutResult ()
-@property (nonatomic, strong, readwrite) UIView *rootView;
-@property (nonatomic, strong, readwrite) NSDictionary<NSString *, UIView *> *controlsById;
-@property (nonatomic, strong, readwrite) NSArray<NativeButton *> *buttons;
-@property (nonatomic, strong, readwrite) NSArray<NativeScrubber *> *scrubbers;
-@property (nonatomic, strong, readwrite) NSArray<NativeTimeLabel *> *timeLabels;
-@end
+static void ApplyContainerPaddingAndCardStyle(UIView *view, NSDictionary *style) {
+  if (![style isKindOfClass:[NSDictionary class]]) return;
 
-@implementation NativeLayoutResult
-
-- (instancetype)initWithRootView:(UIView *)rootView
-                    controlsById:(NSDictionary<NSString *, UIView *> *)controlsById
-                         buttons:(NSArray<NativeButton *> *)buttons
-                       scrubbers:(NSArray<NativeScrubber *> *)scrubbers
-                      timeLabels:(NSArray<NativeTimeLabel *> *)timeLabels {
-  self = [super init];
-  if (self) {
-    _rootView = rootView;
-    _controlsById = [controlsById copy];
-    _buttons = [buttons copy];
-    _scrubbers = [scrubbers copy];
-    _timeLabels = [timeLabels copy];
+  id padding = style[@"padding"];
+  UIEdgeInsets insets = UIEdgeInsetsZero;
+  BOOL hasPadding = NO;
+  if ([padding isKindOfClass:[NSArray class]] && [padding count] == 4) {
+    insets = UIEdgeInsetsMake([padding[0] doubleValue], [padding[3] doubleValue], [padding[2] doubleValue], [padding[1] doubleValue]);
+    hasPadding = YES;
+  } else if ([padding isKindOfClass:[NSNumber class]]) {
+    CGFloat p = [padding doubleValue];
+    insets = UIEdgeInsetsMake(p, p, p, p);
+    hasPadding = YES;
   }
-  return self;
-}
+  if (hasPadding && [view respondsToSelector:@selector(setPaddingInsets:)]) {
+    [(id)view setPaddingInsets:insets];
+  }
 
-- (nullable __kindof UIView *)controlForId:(NSString *)identifier {
-  if (!identifier || identifier.length == 0) return nil;
-  return self.controlsById[identifier];
+  UIColor *bg = [NativeThemeSystem colorFromString:style[@"backgroundColor"] fallback:nil];
+  CGFloat radius = [style[@"cornerRadius"] isKindOfClass:[NSNumber class]] ? [style[@"cornerRadius"] doubleValue] : 0.0;
+  UIColor *borderColor = [NativeThemeSystem colorFromString:style[@"borderColor"] fallback:nil];
+  CGFloat borderWidth = [style[@"borderWidth"] isKindOfClass:[NSNumber class]] ? [style[@"borderWidth"] doubleValue] : 0.0;
+  if ((bg || radius > 0.0 || (borderColor && borderWidth > 0.0)) &&
+      [view respondsToSelector:@selector(setContainerBackgroundColor:cornerRadius:borderColor:borderWidth:)]) {
+    [(id)view setContainerBackgroundColor:bg cornerRadius:radius borderColor:borderColor borderWidth:borderWidth];
+  }
 }
-
-@end
 
 @implementation NativeLayoutInflater
 
@@ -50,29 +44,29 @@
     return nil;
   }
 
-  // 1. Ingest Design Tokens into NativeThemeSystem
+  NativeThemeSystem *localTheme = [[NativeThemeSystem sharedTheme] copyTheme];
   NSDictionary *themeDict = json[@"theme"];
   if ([themeDict isKindOfClass:[NSDictionary class]]) {
-    [[NativeThemeSystem sharedTheme] updateFromDictionary:themeDict];
+    [localTheme updateFromDictionary:themeDict];
   }
 
-  // 2. Identify Root Node
   NSDictionary *rootNode = json[@"root"];
   if (!rootNode || ![rootNode isKindOfClass:[NSDictionary class]]) {
     rootNode = json;
   }
 
-  // 3. Traversal registries
   NSMutableDictionary<NSString *, UIView *> *controlsById = [NSMutableDictionary dictionary];
   NSMutableArray<NativeButton *> *buttons = [NSMutableArray array];
   NSMutableArray<NativeScrubber *> *scrubbers = [NSMutableArray array];
   NSMutableArray<NativeTimeLabel *> *timeLabels = [NSMutableArray array];
+  NSMutableArray<NativeTextLabel *> *textLabels = [NSMutableArray array];
 
   UIView *rootView = [self inflateNode:rootNode
                           controlsById:controlsById
                                buttons:buttons
                              scrubbers:scrubbers
                             timeLabels:timeLabels
+                            textLabels:textLabels
                          actionHandler:actionHandler];
 
   if (!rootView) {
@@ -80,11 +74,32 @@
     return nil;
   }
 
-  return [[NativeLayoutResult alloc] initWithRootView:rootView
-                                         controlsById:controlsById
-                                              buttons:buttons
-                                            scrubbers:scrubbers
-                                           timeLabels:timeLabels];
+  for (NativeButton *btn in buttons) {
+    [btn applyThemeTokens:localTheme];
+  }
+  for (NativeScrubber *scrubber in scrubbers) {
+    [scrubber applyThemeTokens:localTheme];
+  }
+  for (NativeTimeLabel *label in timeLabels) {
+    [label applyThemeTokens:localTheme];
+  }
+  for (NativeTextLabel *label in textLabels) {
+    [label applyThemeTokens:localTheme];
+  }
+
+  NativeLayoutResult *result = [[NativeLayoutResult alloc] initWithRootView:rootView
+                                                               controlsById:controlsById
+                                                                    buttons:buttons
+                                                            buttonsByAction:[NativeLayoutResult groupButtonsByAction:buttons]
+                                                                  scrubbers:scrubbers
+                                                                 timeLabels:timeLabels
+                                                                 textLabels:textLabels];
+  result.theme = localTheme;
+  return result;
+}
+
++ (NSDictionary<NSString *, NSArray<NativeButton *> *> *)groupButtonsByAction:(NSArray<NativeButton *> *)buttons {
+  return [NativeLayoutResult groupButtonsByAction:buttons];
 }
 
 + (nullable NativeLayoutResult *)inflateLayoutFromJSONString:(NSString *)jsonString
@@ -144,6 +159,7 @@
                          buttons:(NSMutableArray<NativeButton *> *)buttons
                        scrubbers:(NSMutableArray<NativeScrubber *> *)scrubbers
                       timeLabels:(NSMutableArray<NativeTimeLabel *> *)timeLabels
+                      textLabels:(NSMutableArray<NativeTextLabel *> *)textLabels
                    actionHandler:(nullable NativeLayoutActionHandler)actionHandler {
   if (![node isKindOfClass:[NSDictionary class]]) return nil;
 
@@ -154,26 +170,12 @@
 
   if ([type isEqualToString:@"column"]) {
     NativeColumn *column = [[NativeColumn alloc] init];
+    ApplyContainerPaddingAndCardStyle(column, style);
 
-    // Padding
-    id padding = style[@"padding"];
-    if ([padding isKindOfClass:[NSArray class]] && [padding count] == 4) {
-      CGFloat top = [padding[0] doubleValue];
-      CGFloat right = [padding[1] doubleValue];
-      CGFloat bottom = [padding[2] doubleValue];
-      CGFloat left = [padding[3] doubleValue];
-      [column setPaddingInsets:UIEdgeInsetsMake(top, left, bottom, right)];
-    } else if ([padding isKindOfClass:[NSNumber class]]) {
-      CGFloat p = [padding doubleValue];
-      [column setPaddingInsets:UIEdgeInsetsMake(p, p, p, p)];
-    }
-
-    // Spacing
     if (style[@"spacing"]) {
       column.spacing = [style[@"spacing"] doubleValue];
     }
 
-    // Alignment
     NSString *align = [style[@"alignment"] lowercaseString];
     if ([align isEqualToString:@"center"]) {
       column.alignment = UIStackViewAlignmentCenter;
@@ -185,7 +187,6 @@
       column.alignment = UIStackViewAlignmentFill;
     }
 
-    // Children
     NSArray *children = node[@"children"];
     if ([children isKindOfClass:[NSArray class]]) {
       for (NSDictionary *childDict in children) {
@@ -195,6 +196,7 @@
                                         buttons:buttons
                                       scrubbers:scrubbers
                                      timeLabels:timeLabels
+                                     textLabels:textLabels
                                   actionHandler:actionHandler];
           if (childView) {
             [column addArrangedSubview:childView];
@@ -206,26 +208,12 @@
   }
   else if ([type isEqualToString:@"row"]) {
     NativeRow *row = [[NativeRow alloc] init];
+    ApplyContainerPaddingAndCardStyle(row, style);
 
-    // Padding
-    id padding = style[@"padding"];
-    if ([padding isKindOfClass:[NSArray class]] && [padding count] == 4) {
-      CGFloat top = [padding[0] doubleValue];
-      CGFloat right = [padding[1] doubleValue];
-      CGFloat bottom = [padding[2] doubleValue];
-      CGFloat left = [padding[3] doubleValue];
-      [row setPaddingInsets:UIEdgeInsetsMake(top, left, bottom, right)];
-    } else if ([padding isKindOfClass:[NSNumber class]]) {
-      CGFloat p = [padding doubleValue];
-      [row setPaddingInsets:UIEdgeInsetsMake(p, p, p, p)];
-    }
-
-    // Spacing
     if (style[@"spacing"]) {
       row.spacing = [style[@"spacing"] doubleValue];
     }
 
-    // Alignment
     NSString *align = [style[@"alignment"] lowercaseString];
     if ([align isEqualToString:@"center"]) {
       row.alignment = UIStackViewAlignmentCenter;
@@ -233,11 +221,12 @@
       row.alignment = UIStackViewAlignmentTop;
     } else if ([align isEqualToString:@"bottom"]) {
       row.alignment = UIStackViewAlignmentBottom;
-    } else {
+    } else if ([align isEqualToString:@"fill"]) {
       row.alignment = UIStackViewAlignmentFill;
+    } else {
+      row.alignment = UIStackViewAlignmentCenter;
     }
 
-    // Children
     NSArray *children = node[@"children"];
     if ([children isKindOfClass:[NSArray class]]) {
       for (NSDictionary *childDict in children) {
@@ -247,6 +236,7 @@
                                         buttons:buttons
                                       scrubbers:scrubbers
                                      timeLabels:timeLabels
+                                     textLabels:textLabels
                                   actionHandler:actionHandler];
           if (childView) {
             [row addArrangedSubview:childView];
@@ -258,13 +248,12 @@
   }
   else if ([type isEqualToString:@"center_cluster"]) {
     NativeCenterCluster *cluster = [[NativeCenterCluster alloc] init];
+    ApplyContainerPaddingAndCardStyle(cluster, style);
 
-    // Spacing
     if (style[@"spacing"]) {
       cluster.spacing = [style[@"spacing"] doubleValue];
     }
 
-    // Children
     NSArray *children = node[@"children"];
     if ([children isKindOfClass:[NSArray class]]) {
       for (NSDictionary *childDict in children) {
@@ -274,6 +263,7 @@
                                         buttons:buttons
                                       scrubbers:scrubbers
                                      timeLabels:timeLabels
+                                     textLabels:textLabels
                                   actionHandler:actionHandler];
           if (childView) {
             [cluster addArrangedSubview:childView];
@@ -288,7 +278,6 @@
     createdView = spacer;
   }
   else if ([type isEqualToString:@"button"]) {
-    // Sizing
     NSString *sizeStr = [node[@"size"] lowercaseString];
     NativeButtonSize btnSize = NativeButtonSizeMedium;
     if ([sizeStr isEqualToString:@"small"]) {
@@ -299,7 +288,6 @@
       btnSize = NativeButtonSizeCustom;
     }
 
-    // Styling
     NSString *styleStr = [node[@"style"] lowercaseString];
     NativeButtonStyle btnStyle = NativeButtonStyleTranslucentCircle;
     if ([styleStr isEqualToString:@"clear"]) {
@@ -314,33 +302,32 @@
       button.customDimension = [node[@"customDimension"] doubleValue];
     }
 
-    // Icon
     NSString *icon = node[@"icon"];
     NSString *fallback = node[@"fallbackIcon"] ?: icon ?: @"play.fill";
-    CGFloat ptSize = (btnSize == NativeButtonSizeLarge) ? 36.0 : (btnSize == NativeButtonSizeSmall ? 18.0 : 24.0);
+    CGFloat ptSize = (btnSize == NativeButtonSizeLarge) ? 32.0 : (btnSize == NativeButtonSizeSmall ? 16.0 : 22.0);
     if (node[@"iconSize"]) {
       ptSize = [node[@"iconSize"] doubleValue];
     }
-    [button setIconSource:icon fallbackSystemIcon:fallback pointSize:ptSize weight:UIImageSymbolWeightRegular];
+    UIImageSymbolWeight symWeight = (btnSize == NativeButtonSizeLarge) ? UIImageSymbolWeightBold : UIImageSymbolWeightSemibold;
+    [button setIconSource:icon fallbackSystemIcon:fallback pointSize:ptSize weight:symWeight];
 
-    // Badge
     if (node[@"badge"]) {
       [button setBadgeText:node[@"badge"]];
     }
 
-    // Accessibility
     NSDictionary *a11y = node[@"accessibility"];
     if ([a11y isKindOfClass:[NSDictionary class]]) {
       [button configureAccessibilityWithLabel:a11y[@"label"] hint:a11y[@"hint"]];
     }
 
-    // Action Dispatch
     NSString *action = node[@"action"];
+    button.controlIdentifier = ([nodeId isKindOfClass:[NSString class]] && nodeId.length > 0) ? nodeId : nil;
     button.actionIdentifier = action;
     if (actionHandler && action && action.length > 0) {
       NSString *capturedAction = [action copy];
       NSString *capturedId = [nodeId copy] ?: @"";
       button.onTap = ^(NativeBaseControl *control) {
+        (void)control;
         actionHandler(capturedAction, @{ @"id": capturedId });
       };
     }
@@ -385,8 +372,25 @@
     [timeLabels addObject:timeLabel];
     createdView = timeLabel;
   }
+  else if ([type isEqualToString:@"title"] || [type isEqualToString:@"text"]) {
+    NativeTextLabel *textLabel = [[NativeTextLabel alloc] init];
+    textLabel.isDynamicTitle = [type isEqualToString:@"title"];
+    NSString *initialText = [node[@"text"] isKindOfClass:[NSString class]]
+      ? node[@"text"]
+      : ([node[@"title"] isKindOfClass:[NSString class]] ? node[@"title"] : nil);
+    if (initialText) {
+      textLabel.text = initialText;
+    }
+    if (node[@"fontSize"]) {
+      textLabel.fontSize = [node[@"fontSize"] doubleValue];
+    }
+    if (node[@"maxLines"]) {
+      textLabel.maxLines = [node[@"maxLines"] integerValue];
+    }
+    [textLabels addObject:textLabel];
+    createdView = textLabel;
+  }
 
-  // Registry indexing by id
   if (createdView && nodeId && [nodeId isKindOfClass:[NSString class]] && nodeId.length > 0) {
     controlsById[nodeId] = createdView;
   }

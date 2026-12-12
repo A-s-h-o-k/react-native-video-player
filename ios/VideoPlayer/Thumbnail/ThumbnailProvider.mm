@@ -27,6 +27,13 @@
 - (void)loadThumbnailForURL:(nullable NSURL *)url
                 artworkData:(nullable NSData *)artworkData
                  completion:(void (^)(UIImage * _Nullable image))completion {
+    [self loadThumbnailForURL:url artworkData:artworkData headers:nil completion:completion];
+}
+
+- (void)loadThumbnailForURL:(nullable NSURL *)url
+                artworkData:(nullable NSData *)artworkData
+                    headers:(nullable NSDictionary<NSString *, NSString *> *)headers
+                 completion:(void (^)(UIImage * _Nullable image))completion {
     if (!url && !artworkData) {
         if (completion) completion(nil);
         return;
@@ -63,8 +70,12 @@
         return;
     }
 
+    NSDictionary<NSString *, NSString *> *headersCopy = [headers copy];
     dispatch_async(self.backgroundQueue, ^{
-        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:nil];
+        NSDictionary *options = (headersCopy.count > 0)
+            ? @{@"AVURLAssetHTTPHeaderFieldsKey": headersCopy}
+            : nil;
+        AVURLAsset *asset = [AVURLAsset URLAssetWithURL:url options:options];
         AVAssetImageGenerator *generator = [[AVAssetImageGenerator alloc] initWithAsset:asset];
         generator.appliesPreferredTrackTransform = YES;
         generator.maximumSize = CGSizeMake(1280, 720);
@@ -85,6 +96,66 @@
             if (completion) completion(thumbImage);
         });
     });
+}
+
+- (void)loadImageForURL:(nullable NSString *)urlString
+                headers:(nullable NSDictionary<NSString *, NSString *> *)headers
+             completion:(void (^)(UIImage * _Nullable image))completion {
+    if (!urlString || urlString.length == 0) {
+        if (completion) completion(nil);
+        return;
+    }
+
+    NSString *cacheKey = [NSString stringWithFormat:@"img_%@", urlString];
+    UIImage *cached = [self.imageCache objectForKey:cacheKey];
+    if (cached) {
+        if (completion) completion(cached);
+        return;
+    }
+
+    if ([urlString hasPrefix:@"file://"] || [urlString hasPrefix:@"/"]) {
+        NSString *cleanPath = [urlString stringByReplacingOccurrencesOfString:@"file://" withString:@""];
+        dispatch_async(self.backgroundQueue, ^{
+            UIImage *img = [UIImage imageWithContentsOfFile:cleanPath];
+            if (img) {
+                [self.imageCache setObject:img forKey:cacheKey cost:(NSUInteger)(img.size.width * img.size.height * 4)];
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completion) completion(img);
+            });
+        });
+        return;
+    }
+
+    if ([urlString hasPrefix:@"http://"] || [urlString hasPrefix:@"https://"]) {
+        NSURL *url = [NSURL URLWithString:urlString];
+        if (!url) {
+            if (completion) completion(nil);
+            return;
+        }
+        NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+        if (headers.count > 0) {
+            [headers enumerateKeysAndObjectsUsingBlock:^(NSString *k, NSString *v, __unused BOOL *stop) {
+                [request setValue:v forHTTPHeaderField:k];
+            }];
+        }
+        [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData * _Nullable data, __unused NSURLResponse * _Nullable response, NSError * _Nullable error) {
+            UIImage *img = (data && !error) ? [UIImage imageWithData:data] : nil;
+            if (img) {
+                [self.imageCache setObject:img forKey:cacheKey cost:(NSUInteger)(img.size.width * img.size.height * 4)];
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (completion) completion(img);
+            });
+        }] resume];
+        return;
+    }
+
+    UIImage *assetImg = [UIImage imageNamed:urlString];
+    if (assetImg) {
+        [self.imageCache setObject:assetImg forKey:cacheKey cost:(NSUInteger)(assetImg.size.width * assetImg.size.height * 4)];
+    }
+    if (completion) completion(assetImg);
 }
 
 - (void)clearCache {

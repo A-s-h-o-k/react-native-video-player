@@ -17,9 +17,9 @@
     "id": "root_column",
     "style": {
       "padding": [
+        8,
         16,
-        16,
-        16,
+        8,
         16
       ],
       "spacing": 8
@@ -34,19 +34,35 @@
         },
         "children": [
           {
-            "type": "spacer",
-            "id": "top_spacer"
+            "type": "button",
+            "id": "btn_back",
+            "action": "player:back",
+            "icon": "chevron.backward",
+            "fallbackRes": "ic_arrow_back",
+            "size": "small",
+            "style": "translucent_circle",
+            "accessibility": {
+              "label": "Back",
+              "hint": "Navigates back or exits fullscreen"
+            }
+          },
+          {
+            "type": "title",
+            "id": "video_title",
+            "fontSize": 15,
+            "maxLines": 1
           },
           {
             "type": "button",
             "id": "btn_captions",
             "action": "player:captions",
             "icon": "captions.bubble",
-            "fallbackRes": "ic_settings",
+            "fallbackRes": "ic_menu_info_details",
             "size": "small",
             "style": "translucent_circle",
             "accessibility": {
-              "label": "Subtitles and audio"
+              "label": "Audio and subtitles",
+              "hint": "Selects audio tracks and subtitles"
             }
           },
           {
@@ -58,7 +74,8 @@
             "size": "small",
             "style": "translucent_circle",
             "accessibility": {
-              "label": "Playback settings"
+              "label": "Settings",
+              "hint": "Adjusts playback speed and video quality"
             }
           }
         ]
@@ -80,11 +97,12 @@
             "id": "btn_rewind",
             "action": "player:rewind15",
             "icon": "gobackward.15",
-            "fallbackRes": "ic_replay",
+            "fallbackRes": "ic_media_rew",
             "size": "medium",
             "style": "translucent_circle",
             "accessibility": {
-              "label": "Rewind 15 seconds"
+              "label": "Rewind 15 seconds",
+              "hint": "Seeks backward"
             }
           },
           {
@@ -92,11 +110,12 @@
             "id": "btn_play_pause",
             "action": "player:togglePlay",
             "icon": "play.fill",
-            "fallbackRes": "ic_replay",
+            "fallbackRes": "ic_media_play",
             "size": "large",
             "style": "translucent_circle",
             "accessibility": {
-              "label": "Play or pause video"
+              "label": "Play",
+              "hint": "Starts video playback"
             }
           },
           {
@@ -104,11 +123,12 @@
             "id": "btn_forward",
             "action": "player:forward15",
             "icon": "goforward.15",
-            "fallbackRes": "ic_replay",
+            "fallbackRes": "ic_media_ff",
             "size": "medium",
             "style": "translucent_circle",
             "accessibility": {
-              "label": "Forward 15 seconds"
+              "label": "Fast forward 15 seconds",
+              "hint": "Seeks forward"
             }
           }
         ]
@@ -147,9 +167,10 @@
             "icon": "arrow.up.left.and.arrow.down.right",
             "fallbackRes": "ic_aspect_ratio",
             "size": "small",
-            "style": "clear",
+            "style": "translucent_circle",
             "accessibility": {
-              "label": "Toggle fullscreen"
+              "label": "Fullscreen",
+              "hint": "Toggles fullscreen display"
             }
           }
         ]

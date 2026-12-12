@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-11-27T19:26:33.829Z",
+  "generatedAt": "2026-12-05T10:52:06.840Z",
   "propsCount": 44,
   "methodsCount": 6,
   "props": [
@@ -85,14 +85,6 @@
       "description": "Seek playhead to specific second timestamp"
     },
     {
-      "name": "iconSize",
-      "type": "number",
-      "required": false,
-      "defaultValue": "—",
-      "category": "layout",
-      "description": "Icon dimension base size in points/dp"
-    },
-    {
       "name": "headers",
       "type": "Record<string, string>",
       "required": false,
@@ -122,7 +114,7 @@
       "required": false,
       "defaultValue": "false",
       "category": "visibility",
-      "description": "Whether to render the fullscreen toggle button in BottomSection"
+      "description": "Whether to render the fullscreen toggle button in the bottom bar"
     },
     {
       "name": "autoAdjustSafeArea",
@@ -194,7 +186,7 @@
       "required": false,
       "defaultValue": "true",
       "category": "visibility",
-      "description": "Whether to display the rewind button in CenterSection"
+      "description": "Whether to display the rewind button in the center controls"
     },
     {
       "name": "showForwardButton",
@@ -202,7 +194,7 @@
       "required": false,
       "defaultValue": "true",
       "category": "visibility",
-      "description": "Whether to display the fast forward button in CenterSection"
+      "description": "Whether to display the fast forward button in the center controls"
     },
     {
       "name": "showPlayPauseButton",
@@ -218,7 +210,7 @@
       "required": false,
       "defaultValue": "true",
       "category": "visibility",
-      "description": "Whether to display the settings gear button in TopSection"
+      "description": "Whether to display the settings gear button in the top bar"
     },
     {
       "name": "autoHideTimeout",
@@ -242,7 +234,7 @@
       "required": false,
       "defaultValue": "false",
       "category": "other",
-      "description": "Whether to enable the AOT-compiled custom native layout instead of the default turnkey sections"
+      "description": "Whether to enable the AOT-compiled custom native layout (`player-layout.json`) instead of the compiled Default Template (`default-player-layout.json`)"
     },
     {
       "name": "onFullscreenChange",
@@ -355,6 +347,14 @@
       "defaultValue": "—",
       "category": "events",
       "description": "Fired when video format/codec is not supported by the OS (audio-only fallback)"
+    },
+    {
+      "name": "onCustomAction",
+      "type": "(event: { nativeEvent: VideoCustomActionEvent }) => void",
+      "required": false,
+      "defaultValue": "—",
+      "category": "events",
+      "description": "Fired when a custom AOT layout button triggers a non-built-in action identifier (e.g. `custom:next_episode`)"
     }
   ],
   "methods": [

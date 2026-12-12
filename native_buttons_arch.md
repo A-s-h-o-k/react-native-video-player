@@ -15,7 +15,7 @@ Instead of reimplementing touch targets, micro-press spring animations, TV D-pad
    - Cross-Platform: Local filesystem images (`file://` or `/...`), remote network images (`http://`, `https://` with async streaming & caching), and bundle asset identifiers.
    - Graceful system fallback when custom assets are missing.
 4. **Badge / Text Overlay**: Optional centered or overlaid text label for playback speed (`1.25x`), seek delta (`15`), or audio track badge.
-5. **C++ Action Dispatch**: Direct action identifier (`actionIdentifier`) allowing the layout engine to map taps to C++ `PlayerStateCoordinator` operations (`player:togglePlay`, `player:seekBy`, `player:toggleFullscreen`).
+5. **C++ Action Dispatch & Custom Action Forwarding**: Stores both `actionIdentifier` and `controlIdentifier` so `NativeLayoutResult` (`buttonsByAction` $O(1)$ lookup) and `ControlLayer` binders can synchronize state across playback/UI controls (`player:togglePlay`, `player:rewind15`, `player:forward15`, `player:toggleMute`, `player:fullscreen`, `player:back`, `player:captions`, `player:settings`) and forward custom actions (`custom:*` / non-built-in strings) with `{ action, controlId }` to React Native (`onCustomAction`).
 6. **Full Accessibility (A11y)**: Configures VoiceOver / TalkBack button traits, labels, and state descriptions.
 
 ---
@@ -49,7 +49,7 @@ Instead of reimplementing touch targets, micro-press spring animations, TV D-pad
 │  │ 2. Style Presets: TranslucentCircle, Clear, Solid                                │  │
 │  │ 3. Multi-Source Icon Pipeline: SF Symbols, Drawables, Local File, HTTP/S URL    │  │
 │  │ 4. Optional Badge / Text Label: Tabular monospaced figures, dynamic layout       │  │
-│  │ 5. Declarative Action Binding: actionIdentifier -> Coordinator Action Bus       │  │
+│  │ 5. Declarative Action Binding: actionIdentifier + controlIdentifier -> O(1) Map   │  │
 │  │ 6. AutoLayout & Intrinsic Sizing: 1:1 aspect ratio or flex text expansion        │  │
 │  └──────────────────────────────────────────────────────────────────────────────────┘  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
@@ -128,4 +128,8 @@ When theme tokens update via `applyThemeTokens:`, `NativeButton` reacts automati
 | **Remote Async URL**| `NSURLSession` async task with main-thread set | Background `thread` with stream decode & `post` |
 | **Badge / Text** | `UILabel` with monospaced/semibold font | `TextView` with monospaced/bold typeface |
 | **Action Identifier**| `NSString *actionIdentifier` | `var actionIdentifier: String?` |
+| **Control Identifier**| `NSString *controlIdentifier` (`node.id`) | `var controlIdentifier: String?` (`node.id`) |
+| **O(1) Action Indexing**| `NativeLayoutResult.buttonsByAction` (`buttonsForAction:`) | `NativeLayoutResult.buttonsByAction` (`buttonsForAction(...)`) |
+| **Built-In Actions** | `togglePlay`, `rewind15`, `forward15`, `toggleMute`, `fullscreen`, `back`, `captions`, `settings` | Identical canonical `player:*` action identifiers |
+| **Custom Action Event**| `onCustomActionRequested(action, controlId)` $\to$ Fabric `onCustomAction` | `onCustomActionRequested(action, controlId)` $\to$ Fabric `onCustomAction` |
 | **Accessibility** | `accessibilityLabel`, `accessibilityHint`, `.button` trait | `contentDescription`, `stateDescription` |

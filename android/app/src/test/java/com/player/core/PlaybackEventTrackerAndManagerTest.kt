@@ -26,6 +26,12 @@ class PlaybackEventTrackerAndManagerTest {
         val direct = manager.exportedCustomDirectEventTypeConstants
 
         val requiredEvents = listOf(
+            "onScriptLoaded",
+            "onScriptLoading",
+            "onScriptError",
+            "onPlay",
+            "onPause",
+            "onError",
             "onFullscreenChange",
             "onVideoError",
             "onProgress",
@@ -33,22 +39,11 @@ class PlaybackEventTrackerAndManagerTest {
             "onBuffer",
             "onEnd",
             "onPlaybackRateChange",
-            "onUnsupportedVideo"
+            "onUnsupportedVideo",
+            "onCustomAction"
         )
         requiredEvents.forEach { eventName ->
             assertTrue("Missing bubbling event registration: $eventName", bubbling.containsKey(eventName))
-        }
-
-        val requiredDirectEvents = listOf(
-            "onVideoError",
-            "onProgress",
-            "onLoad",
-            "onBuffer",
-            "onEnd",
-            "onPlaybackRateChange",
-            "onUnsupportedVideo"
-        )
-        requiredDirectEvents.forEach { eventName ->
             assertTrue("Missing direct event registration: $eventName", direct.containsKey(eventName))
         }
 

@@ -19,9 +19,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.player.R
-import com.player.ui.common.CommonButton
-import com.player.ui.common.CommonButtonSize
-import com.player.ui.common.CommonButtonStyle
+import com.player.ui.controls.NativeButton
+import com.player.ui.controls.NativeButtonSize
+import com.player.ui.controls.NativeButtonStyle
 import java.util.ArrayDeque
 
 /**
@@ -44,9 +44,9 @@ class MenuOverlayView @JvmOverloads constructor(
     private val scrimView: View
     private val cardContainer: LinearLayout
     private val headerView: LinearLayout
-    private val backButton: CommonButton
+    private val backButton: NativeButton
     private val titleView: TextView
-    private val closeButton: CommonButton
+    private val closeButton: NativeButton
     private val scrollView: ScrollView
     private val rowsContainer: LinearLayout
 
@@ -106,9 +106,9 @@ class MenuOverlayView @JvmOverloads constructor(
             setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4))
         }
 
-        backButton = CommonButton(context).apply {
-            buttonSize = CommonButtonSize.SMALL
-            buttonStyle = CommonButtonStyle.CLEAR
+        backButton = NativeButton(context).apply {
+            buttonSize = NativeButtonSize.SMALL
+            buttonStyle = NativeButtonStyle.CLEAR
             setImageResource(R.drawable.ic_arrow_back)
             configureAccessibility("Back", "Navigates to previous menu")
             visibility = View.GONE
@@ -123,9 +123,9 @@ class MenuOverlayView @JvmOverloads constructor(
             setPadding(dpToPx(8), 0, dpToPx(8), 0)
         }
 
-        closeButton = CommonButton(context).apply {
-            buttonSize = CommonButtonSize.SMALL
-            buttonStyle = CommonButtonStyle.CLEAR
+        closeButton = NativeButton(context).apply {
+            buttonSize = NativeButtonSize.SMALL
+            buttonStyle = NativeButtonStyle.CLEAR
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             configureAccessibility("Close", "Dismisses menu")
             onTap = { dismiss() }

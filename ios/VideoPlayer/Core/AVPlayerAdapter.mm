@@ -60,12 +60,13 @@ struct AVPlayerAdapterBridge : public PlayerCore::IPlaybackEngineBridge {
 
 #pragma mark - Objective-C++ Adapter Implementation
 
-@interface AVPlayerAdapter () <AVPlayerItemMetadataOutputPushDelegate> {
+@interface AVPlayerAdapter () <AVPlayerItemMetadataOutputPushDelegate, NetworkAuthManagerDelegate> {
   PlayerCore::PlayerStateCoordinator *_coordinator;
   AVPlayerAdapterBridge _bridge;
 }
 @property(nonatomic, strong, readwrite, nullable) AVPlayer *player;
 @property(nonatomic, strong, readwrite) NetworkAuthManager *networkAuthManager;
+@property(nonatomic, assign) BOOL hasDrmValidationError;
 @property(nonatomic, strong, nullable) AVPlayerItem *observedItem;
 @property(nonatomic, strong, nullable)
     AVPlayerItemMetadataOutput *metadataOutput;
@@ -86,6 +87,7 @@ struct AVPlayerAdapterBridge : public PlayerCore::IPlaybackEngineBridge {
     _bridge = AVPlayerAdapterBridge(self);
     _coordinator->setEngineBridge(&_bridge);
     _networkAuthManager = [[NetworkAuthManager alloc] init];
+    _networkAuthManager.delegate = self;
   }
   return self;
 }
@@ -93,6 +95,7 @@ struct AVPlayerAdapterBridge : public PlayerCore::IPlaybackEngineBridge {
 - (void)configureHeaders:
             (nullable NSDictionary<NSString *, NSString *> *)headers
                drmConfig:(nullable NSDictionary<NSString *, id> *)drmConfig {
+  self.hasDrmValidationError = NO;
   [self.networkAuthManager configureWithHeaders:headers drmConfig:drmConfig];
 }
 
@@ -130,6 +133,9 @@ struct AVPlayerAdapterBridge : public PlayerCore::IPlaybackEngineBridge {
 }
 
 - (void)loadURL:(NSURL *)url {
+  if (self.hasDrmValidationError) {
+    return;
+  }
   [self cleanupCurrentItemObservers];
 
   _coordinator->notifyEngineState(PlayerCore::PlaybackState::Loading);
@@ -422,6 +428,19 @@ struct AVPlayerAdapterBridge : public PlayerCore::IPlaybackEngineBridge {
         bitrateBps >= 0.0) {
       _coordinator->notifyEngineNetworkMetrics(rttMs, bitrateBps);
     }
+  }
+}
+
+#pragma mark - NetworkAuthManagerDelegate
+
+- (void)networkAuthManagerDidEncounterDrmError:(NSError *)error {
+  if (error.code == 2002) {
+    self.hasDrmValidationError = YES;
+  }
+  if (_coordinator) {
+    std::string msg = error.localizedDescription ? error.localizedDescription.UTF8String
+                                                 : "DRM authentication error";
+    _coordinator->notifyEngineError((int)error.code, msg);
   }
 }
 

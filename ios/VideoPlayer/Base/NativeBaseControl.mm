@@ -121,7 +121,8 @@
   [coordinator addCoordinatedAnimations:^{
     if (isFocused) {
       self.transform = CGAffineTransformMakeScale(self.focusScale, self.focusScale);
-      self.layer.shadowColor = [NativeThemeSystem sharedTheme].accentColor.CGColor;
+      UIColor *glowColor = self.activeTheme.accentColor ?: [NativeThemeSystem sharedTheme].accentColor;
+      self.layer.shadowColor = glowColor.CGColor;
       self.layer.shadowRadius = 8.0;
       self.layer.shadowOpacity = 0.8;
       self.layer.shadowOffset = CGSizeZero;
@@ -136,9 +137,10 @@
 #pragma mark - Theme Tokens
 
 - (void)applyThemeTokens:(NativeThemeSystem *)theme {
-  self.pressScale = theme.pressScale;
-  self.focusScale = theme.focusScale;
-  self.minimumTouchTarget = theme.minimumTouchTarget;
+  self.activeTheme = theme ?: [NativeThemeSystem sharedTheme];
+  self.pressScale = self.activeTheme.pressScale;
+  self.focusScale = self.activeTheme.focusScale;
+  self.minimumTouchTarget = self.activeTheme.minimumTouchTarget;
 }
 
 @end

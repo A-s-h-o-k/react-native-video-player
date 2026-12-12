@@ -31,6 +31,7 @@ struct PlayerSnapshot {
     float playbackRate = 1.0f;
     float volume = 1.0f;
     bool isMuted = false;
+    bool isLooping = false;
     bool isScrubbing = false;
     double networkPingMs = 0.0;
     double bandwidthBitrateBps = 0.0;

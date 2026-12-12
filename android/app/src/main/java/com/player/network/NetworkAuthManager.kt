@@ -14,6 +14,16 @@ import androidx.media3.exoplayer.drm.FrameworkMediaDrm
 import androidx.media3.exoplayer.drm.HttpMediaDrmCallback
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
+import androidx.media3.extractor.mkv.MatroskaExtractor
+import androidx.media3.extractor.mp3.Mp3Extractor
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor
+import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
+import androidx.media3.extractor.ts.AdtsExtractor
+import androidx.media3.extractor.ts.TsExtractor
+import com.player.BuildConfig
 
 /**
  * Dedicated networking and authorization manager for Android / Android TV.
@@ -132,14 +142,45 @@ class NetworkAuthManager {
     }
 
     /**
-     * Builds complete MediaSource with custom data source factory and DRM session manager.
+     * Builds an ExtractorsFactory scoped to standard streaming/VOD formats (MP4, fMP4, MKV/WebM, TS, AAC, MP3)
+     * unless `playerFullExtractors=true` enables Media3's full extractor registry.
+     */
+    fun buildExtractorsFactory(useFullExtractors: Boolean): ExtractorsFactory {
+        if (useFullExtractors) {
+            return DefaultExtractorsFactory()
+        }
+        val subtitleParserFactory = DefaultSubtitleParserFactory()
+        return ExtractorsFactory {
+            arrayOf(
+                Mp4Extractor(subtitleParserFactory),
+                FragmentedMp4Extractor(subtitleParserFactory),
+                MatroskaExtractor(subtitleParserFactory),
+                TsExtractor(subtitleParserFactory),
+                AdtsExtractor(),
+                Mp3Extractor()
+            )
+        }
+    }
+
+    fun buildExtractorsFactory(): ExtractorsFactory =
+        buildExtractorsFactory(BuildConfig.PLAYER_FULL_EXTRACTORS)
+
+    fun buildMediaSourceFactory(context: Context): MediaSource.Factory {
+        return DefaultMediaSourceFactory(
+            buildDataSourceFactory(context),
+            buildExtractorsFactory()
+        )
+    }
+
+    /**
+     * Builds complete MediaSource with custom data source factory, scoped extractors, and DRM session manager.
      */
     fun buildMediaSource(context: Context, videoUrl: String): MediaSource {
         val dataSourceFactory = buildDataSourceFactory(context)
         val drmManager = buildDrmSessionManager()
         val mediaItem = buildMediaItem(videoUrl)
 
-        val factory = DefaultMediaSourceFactory(dataSourceFactory)
+        val factory = DefaultMediaSourceFactory(dataSourceFactory, buildExtractorsFactory())
         if (drmManager != null) {
             factory.setDrmSessionManagerProvider { drmManager }
         }

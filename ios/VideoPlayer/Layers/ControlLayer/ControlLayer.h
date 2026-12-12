@@ -8,32 +8,33 @@
 #import <UIKit/UIKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreMedia/CoreMedia.h>
-#import "./TopSection/TopSection.h"
-#import "./CenterSection/CenterSection.h"
-#import "./BottomSection/BottomSection.h"
 #import "../../Common/Menu/MenuOverlayView.h"
+#import "../../Controls/NativeLayoutResult.h"
 
 #ifdef __cplusplus
-#import "../../../cpp/PlayerStateCoordinator.hpp"
-#import "../../../cpp/IPlayerStateObserver.hpp"
+#import "../../../../cpp/PlayerStateCoordinator.hpp"
+#import "../../../../cpp/IPlayerStateObserver.hpp"
 #endif
 
 NS_ASSUME_NONNULL_BEGIN
 
-@interface ControlLayer : UIView <CenterSectionDelegate, BottomSectionDelegate, TopSectionDelegate, MenuOverlayViewDelegate, UIGestureRecognizerDelegate>
+@interface ControlLayer : UIView <MenuOverlayViewDelegate, UIGestureRecognizerDelegate>
 
 @property (nonatomic, assign) BOOL playing;
+@property (nonatomic, assign) BOOL isEnded;
+@property (nonatomic, assign) BOOL isMuted;
 @property (nonatomic, strong, nullable) AVPlayer *player;
 
 @property (nonatomic, strong) UIView *controlsContainerView;
 @property (nonatomic, strong) UIView *stackView;
 @property (nonatomic, strong) CAGradientLayer *topGradientLayer;
 @property (nonatomic, strong) CAGradientLayer *bottomGradientLayer;
-@property (nonatomic, strong) TopSection *topControlView;
-@property (nonatomic, strong) CenterSection *centerControlView;
-@property (nonatomic, strong) BottomSection *bottomControlView;
 @property (nonatomic, strong) UIActivityIndicatorView *bufferingSpinner;
 @property (nonatomic, strong) UIView *unsupportedVideoCard;
+
+@property (nonatomic, strong, nullable, readonly) NativeLayoutResult *defaultLayoutResult;
+@property (nonatomic, strong, nullable, readonly) NativeLayoutResult *customLayoutResult;
+@property (nonatomic, strong, nullable, readonly) NativeLayoutResult *activeLayoutResult;
 
 @property (nonatomic, assign, readonly) BOOL isFullscreen;
 @property (nonatomic, assign, readonly, getter=isControlsVisible) BOOL controlsVisible;
@@ -43,6 +44,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) void (^onCaptionsToggleRequested)(void);
 @property (nonatomic, copy, nullable) void (^onPlaybackRateSelected)(float rate);
 @property (nonatomic, copy, nullable) void (^onResizeModeSelected)(NSString *mode);
+@property (nonatomic, copy, nullable) void (^onCustomActionRequested)(NSString *action, NSString *controlId);
 
 @property (nonatomic, strong) MenuOverlayView *settingsMenu;
 @property (nonatomic, assign) float currentPlaybackRate;
@@ -56,6 +58,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *title;
 - (void)setCaptionsVisible:(BOOL)visible;
 - (void)setCaptionsActive:(BOOL)active;
+- (void)setMuted:(BOOL)muted;
 - (void)setFullscreen:(BOOL)isFullscreen;
 - (void)setShowFullscreenButton:(BOOL)show;
 - (void)setAutoAdjustSafeArea:(BOOL)autoAdjust;

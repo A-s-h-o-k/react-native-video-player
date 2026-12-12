@@ -12,103 +12,261 @@
 #import "../Controls/NativeButton.h"
 #import "../Controls/NativeScrubber.h"
 #import "../Controls/NativeTimeLabel.h"
+#import "../Controls/NativeTextLabel.h"
 
 @implementation GeneratedPlayerLayout
 
++ (BOOL)hasCustomLayoutOverride {
+    return NO;
+}
+
 + (NativeLayoutResult *)buildLayout {
-    [self applyThemeTokens];
+    return [self buildCustomLayout];
+}
+
++ (NativeLayoutResult *)buildDefaultLayout {
+    [self applyDefaultThemeTokens];
 
     NSMutableDictionary<NSString *, UIView *> *controlsById = [NSMutableDictionary dictionary];
     NSMutableArray<NativeButton *> *buttons = [NSMutableArray array];
     NSMutableArray<NativeScrubber *> *scrubbers = [NSMutableArray array];
     NSMutableArray<NativeTimeLabel *> *timeLabels = [NSMutableArray array];
+    NSMutableArray<NativeTextLabel *> *textLabels = [NSMutableArray array];
 
-    NativeColumn *root_column = [[NativeColumn alloc] initWithSpacing:8];
-    [root_column setPaddingInsets:UIEdgeInsetsMake(16, 16, 16, 16)];
-    controlsById[@"root_column"] = root_column;
-    NativeRow *top_bar = [[NativeRow alloc] initWithSpacing:12];
-    controlsById[@"top_bar"] = top_bar;
-    [root_column addArrangedSubview:top_bar];
-    NativeSpacer *top_spacer = [[NativeSpacer alloc] init];
-    controlsById[@"top_spacer"] = top_spacer;
-    [top_bar addArrangedSubview:top_spacer];
-    NativeButton *btn_captions = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
-    btn_captions.actionIdentifier = @"player:captions";
-    [btn_captions setIconSource:@"captions.bubble" fallbackSystemIcon:@"captions.bubble" pointSize:18.0 weight:UIImageSymbolWeightRegular];
-    [btn_captions configureAccessibilityWithLabel:@"Subtitles and audio" hint:nil];
-    controlsById[@"btn_captions"] = btn_captions;
-    [buttons addObject:btn_captions];
-    [top_bar addArrangedSubview:btn_captions];
-    NativeButton *btn_settings = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
-    btn_settings.actionIdentifier = @"player:settings";
-    [btn_settings setIconSource:@"gearshape" fallbackSystemIcon:@"gearshape" pointSize:18.0 weight:UIImageSymbolWeightRegular];
-    [btn_settings configureAccessibilityWithLabel:@"Playback settings" hint:nil];
-    controlsById[@"btn_settings"] = btn_settings;
-    [buttons addObject:btn_settings];
-    [top_bar addArrangedSubview:btn_settings];
-    NativeSpacer *center_spacer_top = [[NativeSpacer alloc] init];
-    controlsById[@"center_spacer_top"] = center_spacer_top;
-    [root_column addArrangedSubview:center_spacer_top];
-    NativeCenterCluster *center_controls = [[NativeCenterCluster alloc] initWithSpacing:32];
-    controlsById[@"center_controls"] = center_controls;
-    [root_column addArrangedSubview:center_controls];
-    NativeButton *btn_rewind = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
-    btn_rewind.actionIdentifier = @"player:rewind15";
-    [btn_rewind setIconSource:@"gobackward.15" fallbackSystemIcon:@"gobackward.15" pointSize:24.0 weight:UIImageSymbolWeightRegular];
-    [btn_rewind configureAccessibilityWithLabel:@"Rewind 15 seconds" hint:nil];
-    controlsById[@"btn_rewind"] = btn_rewind;
-    [buttons addObject:btn_rewind];
-    [center_controls addArrangedSubview:btn_rewind];
-    NativeButton *btn_play_pause = [[NativeButton alloc] initWithSize:NativeButtonSizeLarge style:NativeButtonStyleTranslucentCircle];
-    btn_play_pause.actionIdentifier = @"player:togglePlay";
-    [btn_play_pause setIconSource:@"play.fill" fallbackSystemIcon:@"play.fill" pointSize:36.0 weight:UIImageSymbolWeightRegular];
-    [btn_play_pause configureAccessibilityWithLabel:@"Play or pause video" hint:nil];
-    controlsById[@"btn_play_pause"] = btn_play_pause;
-    [buttons addObject:btn_play_pause];
-    [center_controls addArrangedSubview:btn_play_pause];
-    NativeButton *btn_forward = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
-    btn_forward.actionIdentifier = @"player:forward15";
-    [btn_forward setIconSource:@"goforward.15" fallbackSystemIcon:@"goforward.15" pointSize:24.0 weight:UIImageSymbolWeightRegular];
-    [btn_forward configureAccessibilityWithLabel:@"Forward 15 seconds" hint:nil];
-    controlsById[@"btn_forward"] = btn_forward;
-    [buttons addObject:btn_forward];
-    [center_controls addArrangedSubview:btn_forward];
-    NativeSpacer *center_spacer_bottom = [[NativeSpacer alloc] init];
-    controlsById[@"center_spacer_bottom"] = center_spacer_bottom;
-    [root_column addArrangedSubview:center_spacer_bottom];
-    NativeRow *bottom_bar = [[NativeRow alloc] initWithSpacing:12];
-    controlsById[@"bottom_bar"] = bottom_bar;
-    [root_column addArrangedSubview:bottom_bar];
-    NativeTimeLabel *label_current_time = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeElapsed];
-    label_current_time.tapToToggle = YES;
-    controlsById[@"label_current_time"] = label_current_time;
-    [timeLabels addObject:label_current_time];
-    [bottom_bar addArrangedSubview:label_current_time];
-    NativeScrubber *timeline_scrubber = [[NativeScrubber alloc] init];
-    controlsById[@"timeline_scrubber"] = timeline_scrubber;
-    [scrubbers addObject:timeline_scrubber];
-    [bottom_bar addArrangedSubview:timeline_scrubber];
-    NativeTimeLabel *label_duration = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeDuration];
-    label_duration.tapToToggle = NO;
-    controlsById[@"label_duration"] = label_duration;
-    [timeLabels addObject:label_duration];
-    [bottom_bar addArrangedSubview:label_duration];
-    NativeButton *btn_fullscreen = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleClear];
-    btn_fullscreen.actionIdentifier = @"player:fullscreen";
-    [btn_fullscreen setIconSource:@"arrow.up.left.and.arrow.down.right" fallbackSystemIcon:@"arrow.up.left.and.arrow.down.right" pointSize:18.0 weight:UIImageSymbolWeightRegular];
-    [btn_fullscreen configureAccessibilityWithLabel:@"Toggle fullscreen" hint:nil];
-    controlsById[@"btn_fullscreen"] = btn_fullscreen;
-    [buttons addObject:btn_fullscreen];
-    [bottom_bar addArrangedSubview:btn_fullscreen];
+    NativeColumn *node_1_root_column = [[NativeColumn alloc] initWithSpacing:8];
+    [node_1_root_column setPaddingInsets:UIEdgeInsetsMake(8, 16, 8, 16)];
+    controlsById[@"root_column"] = node_1_root_column;
+    NativeRow *node_2_top_bar = [[NativeRow alloc] initWithSpacing:12];
+    node_2_top_bar.alignment = UIStackViewAlignmentCenter;
+    controlsById[@"top_bar"] = node_2_top_bar;
+    [node_1_root_column addArrangedSubview:node_2_top_bar];
+    NativeButton *node_3_btn_back = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_3_btn_back.controlIdentifier = @"btn_back";
+    node_3_btn_back.actionIdentifier = @"player:back";
+    [node_3_btn_back setIconSource:@"chevron.backward" fallbackSystemIcon:@"chevron.backward" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_3_btn_back configureAccessibilityWithLabel:@"Back" hint:@"Navigates back or exits fullscreen"];
+    controlsById[@"btn_back"] = node_3_btn_back;
+    [buttons addObject:node_3_btn_back];
+    [node_2_top_bar addArrangedSubview:node_3_btn_back];
+    NativeTextLabel *node_4_video_title = [[NativeTextLabel alloc] init];
+    node_4_video_title.isDynamicTitle = YES;
+    node_4_video_title.fontSize = 15.0;
+    node_4_video_title.maxLines = 1;
+    controlsById[@"video_title"] = node_4_video_title;
+    [textLabels addObject:node_4_video_title];
+    [node_2_top_bar addArrangedSubview:node_4_video_title];
+    NativeButton *node_5_btn_captions = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_5_btn_captions.controlIdentifier = @"btn_captions";
+    node_5_btn_captions.actionIdentifier = @"player:captions";
+    [node_5_btn_captions setIconSource:@"captions.bubble" fallbackSystemIcon:@"captions.bubble" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_5_btn_captions configureAccessibilityWithLabel:@"Audio and subtitles" hint:@"Selects audio tracks and subtitles"];
+    controlsById[@"btn_captions"] = node_5_btn_captions;
+    [buttons addObject:node_5_btn_captions];
+    [node_2_top_bar addArrangedSubview:node_5_btn_captions];
+    NativeButton *node_6_btn_settings = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_6_btn_settings.controlIdentifier = @"btn_settings";
+    node_6_btn_settings.actionIdentifier = @"player:settings";
+    [node_6_btn_settings setIconSource:@"gearshape" fallbackSystemIcon:@"gearshape" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_6_btn_settings configureAccessibilityWithLabel:@"Settings" hint:@"Adjusts playback speed and video quality"];
+    controlsById[@"btn_settings"] = node_6_btn_settings;
+    [buttons addObject:node_6_btn_settings];
+    [node_2_top_bar addArrangedSubview:node_6_btn_settings];
+    NativeSpacer *node_7_center_spacer_top = [[NativeSpacer alloc] init];
+    controlsById[@"center_spacer_top"] = node_7_center_spacer_top;
+    [node_1_root_column addArrangedSubview:node_7_center_spacer_top];
+    NativeCenterCluster *node_8_center_controls = [[NativeCenterCluster alloc] initWithSpacing:32];
+    controlsById[@"center_controls"] = node_8_center_controls;
+    [node_1_root_column addArrangedSubview:node_8_center_controls];
+    NativeButton *node_9_btn_rewind = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
+    node_9_btn_rewind.controlIdentifier = @"btn_rewind";
+    node_9_btn_rewind.actionIdentifier = @"player:rewind15";
+    [node_9_btn_rewind setIconSource:@"gobackward.15" fallbackSystemIcon:@"gobackward.15" pointSize:22.0 weight:UIImageSymbolWeightSemibold];
+    [node_9_btn_rewind configureAccessibilityWithLabel:@"Rewind 15 seconds" hint:@"Seeks backward"];
+    controlsById[@"btn_rewind"] = node_9_btn_rewind;
+    [buttons addObject:node_9_btn_rewind];
+    [node_8_center_controls addArrangedSubview:node_9_btn_rewind];
+    NativeButton *node_10_btn_play_pause = [[NativeButton alloc] initWithSize:NativeButtonSizeLarge style:NativeButtonStyleTranslucentCircle];
+    node_10_btn_play_pause.controlIdentifier = @"btn_play_pause";
+    node_10_btn_play_pause.actionIdentifier = @"player:togglePlay";
+    [node_10_btn_play_pause setIconSource:@"play.fill" fallbackSystemIcon:@"play.fill" pointSize:32.0 weight:UIImageSymbolWeightBold];
+    [node_10_btn_play_pause configureAccessibilityWithLabel:@"Play" hint:@"Starts video playback"];
+    controlsById[@"btn_play_pause"] = node_10_btn_play_pause;
+    [buttons addObject:node_10_btn_play_pause];
+    [node_8_center_controls addArrangedSubview:node_10_btn_play_pause];
+    NativeButton *node_11_btn_forward = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
+    node_11_btn_forward.controlIdentifier = @"btn_forward";
+    node_11_btn_forward.actionIdentifier = @"player:forward15";
+    [node_11_btn_forward setIconSource:@"goforward.15" fallbackSystemIcon:@"goforward.15" pointSize:22.0 weight:UIImageSymbolWeightSemibold];
+    [node_11_btn_forward configureAccessibilityWithLabel:@"Fast forward 15 seconds" hint:@"Seeks forward"];
+    controlsById[@"btn_forward"] = node_11_btn_forward;
+    [buttons addObject:node_11_btn_forward];
+    [node_8_center_controls addArrangedSubview:node_11_btn_forward];
+    NativeSpacer *node_12_center_spacer_bottom = [[NativeSpacer alloc] init];
+    controlsById[@"center_spacer_bottom"] = node_12_center_spacer_bottom;
+    [node_1_root_column addArrangedSubview:node_12_center_spacer_bottom];
+    NativeRow *node_13_bottom_bar = [[NativeRow alloc] initWithSpacing:12];
+    node_13_bottom_bar.alignment = UIStackViewAlignmentCenter;
+    controlsById[@"bottom_bar"] = node_13_bottom_bar;
+    [node_1_root_column addArrangedSubview:node_13_bottom_bar];
+    NativeTimeLabel *node_14_label_current_time = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeElapsed];
+    node_14_label_current_time.tapToToggle = YES;
+    controlsById[@"label_current_time"] = node_14_label_current_time;
+    [timeLabels addObject:node_14_label_current_time];
+    [node_13_bottom_bar addArrangedSubview:node_14_label_current_time];
+    NativeScrubber *node_15_timeline_scrubber = [[NativeScrubber alloc] init];
+    controlsById[@"timeline_scrubber"] = node_15_timeline_scrubber;
+    [scrubbers addObject:node_15_timeline_scrubber];
+    [node_13_bottom_bar addArrangedSubview:node_15_timeline_scrubber];
+    NativeTimeLabel *node_16_label_duration = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeDuration];
+    node_16_label_duration.tapToToggle = NO;
+    controlsById[@"label_duration"] = node_16_label_duration;
+    [timeLabels addObject:node_16_label_duration];
+    [node_13_bottom_bar addArrangedSubview:node_16_label_duration];
+    NativeButton *node_17_btn_fullscreen = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_17_btn_fullscreen.controlIdentifier = @"btn_fullscreen";
+    node_17_btn_fullscreen.actionIdentifier = @"player:fullscreen";
+    [node_17_btn_fullscreen setIconSource:@"arrow.up.left.and.arrow.down.right" fallbackSystemIcon:@"arrow.up.left.and.arrow.down.right" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_17_btn_fullscreen configureAccessibilityWithLabel:@"Fullscreen" hint:@"Toggles fullscreen display"];
+    controlsById[@"btn_fullscreen"] = node_17_btn_fullscreen;
+    [buttons addObject:node_17_btn_fullscreen];
+    [node_13_bottom_bar addArrangedSubview:node_17_btn_fullscreen];
 
-    return [[NativeLayoutResult alloc] initWithRootView:root_column
+    return [[NativeLayoutResult alloc] initWithRootView:node_1_root_column
                                            controlsById:controlsById
                                                 buttons:buttons
                                               scrubbers:scrubbers
-                                             timeLabels:timeLabels];
+                                             timeLabels:timeLabels
+                                             textLabels:textLabels];
 }
 
-+ (void)applyThemeTokens {
++ (NativeLayoutResult *)buildCustomLayout {
+    [self applyCustomThemeTokens];
+
+    NSMutableDictionary<NSString *, UIView *> *controlsById = [NSMutableDictionary dictionary];
+    NSMutableArray<NativeButton *> *buttons = [NSMutableArray array];
+    NSMutableArray<NativeScrubber *> *scrubbers = [NSMutableArray array];
+    NSMutableArray<NativeTimeLabel *> *timeLabels = [NSMutableArray array];
+    NSMutableArray<NativeTextLabel *> *textLabels = [NSMutableArray array];
+
+    NativeColumn *node_1_root_column = [[NativeColumn alloc] initWithSpacing:8];
+    [node_1_root_column setPaddingInsets:UIEdgeInsetsMake(8, 16, 8, 16)];
+    controlsById[@"root_column"] = node_1_root_column;
+    NativeRow *node_2_top_bar = [[NativeRow alloc] initWithSpacing:12];
+    node_2_top_bar.alignment = UIStackViewAlignmentCenter;
+    controlsById[@"top_bar"] = node_2_top_bar;
+    [node_1_root_column addArrangedSubview:node_2_top_bar];
+    NativeButton *node_3_btn_back = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_3_btn_back.controlIdentifier = @"btn_back";
+    node_3_btn_back.actionIdentifier = @"player:back";
+    [node_3_btn_back setIconSource:@"chevron.backward" fallbackSystemIcon:@"chevron.backward" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_3_btn_back configureAccessibilityWithLabel:@"Back" hint:@"Navigates back or exits fullscreen"];
+    controlsById[@"btn_back"] = node_3_btn_back;
+    [buttons addObject:node_3_btn_back];
+    [node_2_top_bar addArrangedSubview:node_3_btn_back];
+    NativeTextLabel *node_4_video_title = [[NativeTextLabel alloc] init];
+    node_4_video_title.isDynamicTitle = YES;
+    node_4_video_title.fontSize = 15.0;
+    node_4_video_title.maxLines = 1;
+    controlsById[@"video_title"] = node_4_video_title;
+    [textLabels addObject:node_4_video_title];
+    [node_2_top_bar addArrangedSubview:node_4_video_title];
+    NativeButton *node_5_btn_captions = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_5_btn_captions.controlIdentifier = @"btn_captions";
+    node_5_btn_captions.actionIdentifier = @"player:captions";
+    [node_5_btn_captions setIconSource:@"captions.bubble" fallbackSystemIcon:@"captions.bubble" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_5_btn_captions configureAccessibilityWithLabel:@"Audio and subtitles" hint:@"Selects audio tracks and subtitles"];
+    controlsById[@"btn_captions"] = node_5_btn_captions;
+    [buttons addObject:node_5_btn_captions];
+    [node_2_top_bar addArrangedSubview:node_5_btn_captions];
+    NativeButton *node_6_btn_settings = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_6_btn_settings.controlIdentifier = @"btn_settings";
+    node_6_btn_settings.actionIdentifier = @"player:settings";
+    [node_6_btn_settings setIconSource:@"gearshape" fallbackSystemIcon:@"gearshape" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_6_btn_settings configureAccessibilityWithLabel:@"Settings" hint:@"Adjusts playback speed and video quality"];
+    controlsById[@"btn_settings"] = node_6_btn_settings;
+    [buttons addObject:node_6_btn_settings];
+    [node_2_top_bar addArrangedSubview:node_6_btn_settings];
+    NativeSpacer *node_7_center_spacer_top = [[NativeSpacer alloc] init];
+    controlsById[@"center_spacer_top"] = node_7_center_spacer_top;
+    [node_1_root_column addArrangedSubview:node_7_center_spacer_top];
+    NativeCenterCluster *node_8_center_controls = [[NativeCenterCluster alloc] initWithSpacing:32];
+    controlsById[@"center_controls"] = node_8_center_controls;
+    [node_1_root_column addArrangedSubview:node_8_center_controls];
+    NativeButton *node_9_btn_rewind = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
+    node_9_btn_rewind.controlIdentifier = @"btn_rewind";
+    node_9_btn_rewind.actionIdentifier = @"player:rewind15";
+    [node_9_btn_rewind setIconSource:@"gobackward.15" fallbackSystemIcon:@"gobackward.15" pointSize:22.0 weight:UIImageSymbolWeightSemibold];
+    [node_9_btn_rewind configureAccessibilityWithLabel:@"Rewind 15 seconds" hint:@"Seeks backward"];
+    controlsById[@"btn_rewind"] = node_9_btn_rewind;
+    [buttons addObject:node_9_btn_rewind];
+    [node_8_center_controls addArrangedSubview:node_9_btn_rewind];
+    NativeButton *node_10_btn_play_pause = [[NativeButton alloc] initWithSize:NativeButtonSizeLarge style:NativeButtonStyleTranslucentCircle];
+    node_10_btn_play_pause.controlIdentifier = @"btn_play_pause";
+    node_10_btn_play_pause.actionIdentifier = @"player:togglePlay";
+    [node_10_btn_play_pause setIconSource:@"play.fill" fallbackSystemIcon:@"play.fill" pointSize:32.0 weight:UIImageSymbolWeightBold];
+    [node_10_btn_play_pause configureAccessibilityWithLabel:@"Play" hint:@"Starts video playback"];
+    controlsById[@"btn_play_pause"] = node_10_btn_play_pause;
+    [buttons addObject:node_10_btn_play_pause];
+    [node_8_center_controls addArrangedSubview:node_10_btn_play_pause];
+    NativeButton *node_11_btn_forward = [[NativeButton alloc] initWithSize:NativeButtonSizeMedium style:NativeButtonStyleTranslucentCircle];
+    node_11_btn_forward.controlIdentifier = @"btn_forward";
+    node_11_btn_forward.actionIdentifier = @"player:forward15";
+    [node_11_btn_forward setIconSource:@"goforward.15" fallbackSystemIcon:@"goforward.15" pointSize:22.0 weight:UIImageSymbolWeightSemibold];
+    [node_11_btn_forward configureAccessibilityWithLabel:@"Fast forward 15 seconds" hint:@"Seeks forward"];
+    controlsById[@"btn_forward"] = node_11_btn_forward;
+    [buttons addObject:node_11_btn_forward];
+    [node_8_center_controls addArrangedSubview:node_11_btn_forward];
+    NativeSpacer *node_12_center_spacer_bottom = [[NativeSpacer alloc] init];
+    controlsById[@"center_spacer_bottom"] = node_12_center_spacer_bottom;
+    [node_1_root_column addArrangedSubview:node_12_center_spacer_bottom];
+    NativeRow *node_13_bottom_bar = [[NativeRow alloc] initWithSpacing:12];
+    node_13_bottom_bar.alignment = UIStackViewAlignmentCenter;
+    controlsById[@"bottom_bar"] = node_13_bottom_bar;
+    [node_1_root_column addArrangedSubview:node_13_bottom_bar];
+    NativeTimeLabel *node_14_label_current_time = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeElapsed];
+    node_14_label_current_time.tapToToggle = YES;
+    controlsById[@"label_current_time"] = node_14_label_current_time;
+    [timeLabels addObject:node_14_label_current_time];
+    [node_13_bottom_bar addArrangedSubview:node_14_label_current_time];
+    NativeScrubber *node_15_timeline_scrubber = [[NativeScrubber alloc] init];
+    controlsById[@"timeline_scrubber"] = node_15_timeline_scrubber;
+    [scrubbers addObject:node_15_timeline_scrubber];
+    [node_13_bottom_bar addArrangedSubview:node_15_timeline_scrubber];
+    NativeTimeLabel *node_16_label_duration = [[NativeTimeLabel alloc] initWithMode:NativeTimeLabelModeDuration];
+    node_16_label_duration.tapToToggle = NO;
+    controlsById[@"label_duration"] = node_16_label_duration;
+    [timeLabels addObject:node_16_label_duration];
+    [node_13_bottom_bar addArrangedSubview:node_16_label_duration];
+    NativeButton *node_17_btn_fullscreen = [[NativeButton alloc] initWithSize:NativeButtonSizeSmall style:NativeButtonStyleTranslucentCircle];
+    node_17_btn_fullscreen.controlIdentifier = @"btn_fullscreen";
+    node_17_btn_fullscreen.actionIdentifier = @"player:fullscreen";
+    [node_17_btn_fullscreen setIconSource:@"arrow.up.left.and.arrow.down.right" fallbackSystemIcon:@"arrow.up.left.and.arrow.down.right" pointSize:16.0 weight:UIImageSymbolWeightSemibold];
+    [node_17_btn_fullscreen configureAccessibilityWithLabel:@"Fullscreen" hint:@"Toggles fullscreen display"];
+    controlsById[@"btn_fullscreen"] = node_17_btn_fullscreen;
+    [buttons addObject:node_17_btn_fullscreen];
+    [node_13_bottom_bar addArrangedSubview:node_17_btn_fullscreen];
+
+    return [[NativeLayoutResult alloc] initWithRootView:node_1_root_column
+                                           controlsById:controlsById
+                                                buttons:buttons
+                                              scrubbers:scrubbers
+                                             timeLabels:timeLabels
+                                             textLabels:textLabels];
+}
+
++ (void)applyDefaultThemeTokens {
+    NativeThemeSystem *theme = [NativeThemeSystem sharedTheme];
+    theme.accentColor = [UIColor colorWithRed:0.898 green:0.035 blue:0.078 alpha:1.000];
+    theme.trackColor = [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.250];
+    theme.bufferColor = [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.450];
+    theme.controlBackgroundColor = [UIColor colorWithRed:0.000 green:0.000 blue:0.000 alpha:0.550];
+    theme.textColor = [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:1.000];
+    theme.cornerRadius = 8.0;
+    theme.pressScale = 0.92;
+    theme.focusScale = 1.15;
+}
+
++ (void)applyCustomThemeTokens {
     NativeThemeSystem *theme = [NativeThemeSystem sharedTheme];
     theme.accentColor = [UIColor colorWithRed:0.898 green:0.035 blue:0.078 alpha:1.000];
     theme.trackColor = [UIColor colorWithRed:1.000 green:1.000 blue:1.000 alpha:0.250];

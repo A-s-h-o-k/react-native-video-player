@@ -21,6 +21,9 @@ class MediaSessionManager(
     private val onSeekRequested: (Long) -> Unit = { positionMs -> player.seekTo(positionMs) }
 ) {
     private var mediaSession: MediaSession? = null
+    private var skipIntervalSeconds: Int = 15
+    var onSkipForwardRequested: ((Int) -> Unit)? = null
+    var onSkipBackwardRequested: ((Int) -> Unit)? = null
 
     init {
         createMediaSession()
@@ -40,6 +43,14 @@ class MediaSessionManager(
 
                     override fun onSeekTo(pos: Long) {
                         onSeekRequested(pos)
+                    }
+
+                    override fun onFastForward() {
+                        onSkipForwardRequested?.invoke(skipIntervalSeconds)
+                    }
+
+                    override fun onRewind() {
+                        onSkipBackwardRequested?.invoke(skipIntervalSeconds)
                     }
 
                     override fun onStop() {
@@ -73,6 +84,14 @@ class MediaSessionManager(
                                     }
                                     return true
                                 }
+                                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                                    onSkipForwardRequested?.invoke(skipIntervalSeconds)
+                                    return true
+                                }
+                                KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                                    onSkipBackwardRequested?.invoke(skipIntervalSeconds)
+                                    return true
+                                }
                                 KeyEvent.KEYCODE_MEDIA_STOP -> {
                                     onPauseRequested()
                                     return true
@@ -100,6 +119,8 @@ class MediaSessionManager(
                 PlaybackState.ACTION_PAUSE or
                 PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_FAST_FORWARD or
+                PlaybackState.ACTION_REWIND or
                 PlaybackState.ACTION_STOP
 
         val pbState = PlaybackState.Builder()
@@ -107,6 +128,10 @@ class MediaSessionManager(
             .setState(state, currentPositionMs, speed)
             .build()
         session.setPlaybackState(pbState)
+    }
+
+    fun updateSkipInterval(seconds: Int) {
+        skipIntervalSeconds = if (seconds > 0) seconds else 15
     }
 
     fun updateMetadata(title: String, durationMs: Long) {

@@ -67,11 +67,6 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
         }
     }
 
-    @ReactProp(name = "iconSize")
-    override fun setIconSize(view: ReactVideoPlayer, value : Int) {
-
-    }
-
     @ReactProp(name = "resizeMode")
     override fun setResizeMode(view: ReactVideoPlayer, mode: String?) {
         view.setResizeMode(mode)
@@ -181,6 +176,34 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
                                     "bubbled" to "onScriptLoaded",
                                     "captured" to "onScriptLoadedCapture"
                                 )),
+            "onScriptLoading" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onScriptLoading",
+                                    "captured" to "onScriptLoadingCapture"
+                                )),
+            "onScriptError" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onScriptError",
+                                    "captured" to "onScriptErrorCapture"
+                                )),
+            "onPlay" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onPlay",
+                                    "captured" to "onPlayCapture"
+                                )),
+            "onPause" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onPause",
+                                    "captured" to "onPauseCapture"
+                                )),
             "onFullscreenChange" to
                     mapOf(
                         "phasedRegistrationNames" to
@@ -243,11 +266,24 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
                                 mapOf(
                                     "bubbled" to "onPlaybackRateChange",
                                     "captured" to "onPlaybackRateChangeCapture"
+                                )),
+            "onCustomAction" to
+                    mapOf(
+                        "phasedRegistrationNames" to
+                                mapOf(
+                                    "bubbled" to "onCustomAction",
+                                    "captured" to "onCustomActionCapture"
                                 )))
 
     override fun getExportedCustomDirectEventTypeConstants(): Map<String, Any> {
         val base = super.getExportedCustomDirectEventTypeConstants() ?: emptyMap()
         val custom = mutableMapOf<String, Any>(
+            "onScriptLoaded" to mapOf("registrationName" to "onScriptLoaded"),
+            "onScriptLoading" to mapOf("registrationName" to "onScriptLoading"),
+            "onScriptError" to mapOf("registrationName" to "onScriptError"),
+            "onPlay" to mapOf("registrationName" to "onPlay"),
+            "onPause" to mapOf("registrationName" to "onPause"),
+            "onFullscreenChange" to mapOf("registrationName" to "onFullscreenChange"),
             "onVideoError" to mapOf("registrationName" to "onVideoError"),
             "onError" to mapOf("registrationName" to "onError"),
             "onProgress" to mapOf("registrationName" to "onProgress"),
@@ -255,7 +291,8 @@ class ReactVideoPlayerManager(context: ReactApplicationContext): SimpleViewManag
             "onBuffer" to mapOf("registrationName" to "onBuffer"),
             "onEnd" to mapOf("registrationName" to "onEnd"),
             "onUnsupportedVideo" to mapOf("registrationName" to "onUnsupportedVideo"),
-            "onPlaybackRateChange" to mapOf("registrationName" to "onPlaybackRateChange")
+            "onPlaybackRateChange" to mapOf("registrationName" to "onPlaybackRateChange"),
+            "onCustomAction" to mapOf("registrationName" to "onCustomAction")
         )
         custom.putAll(base)
         return custom

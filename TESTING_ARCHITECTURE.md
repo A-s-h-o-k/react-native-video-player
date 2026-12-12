@@ -25,7 +25,7 @@ graph TD
     end
 
     subgraph Tier_3 ["Tier 3: Platform Native UI Primitives & Overlays"]
-        Native_UI["XCUITest (iOS) & Espresso (Android)\n• CommonButton HIG 44pt / Material 48dp Targets\n• 5s Auto-Hide with Pause/Scrub Immunity\n• Safe Area Dynamic Island Clearance"]
+        Native_UI["XCUITest (iOS) & Espresso (Android)\n• NativeButton HIG 44pt / Material 48dp Targets\n• 5s Auto-Hide with Pause/Scrub Immunity\n• Safe Area Dynamic Island Clearance"]
     end
 
     subgraph Tier_2 ["Tier 2: Platform Native Engine Adapters"]
@@ -67,36 +67,35 @@ graph TD
   - iOS: [AVPlayerAdapter.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Core/AVPlayerAdapter.mm), [NetworkAuthManager.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Network/NetworkAuthManager.mm).
   - Android: [BasePlayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/BasePlayer.kt), [NetworkAuthManager.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/NetworkAuthManager.kt), [DrmConfig.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/network/DrmConfig.kt).
 * **Isolation Strategy**:
-  - Android: JUnit 5 + Robolectric + MockK. Mock `ExoPlayer` and `DefaultHttpDataSource`.
-  - iOS: XCTest + OCMock / Swift Mocks. Mock `AVPlayer` and `AVPlayerItem`.
+  - Android: JUnit 4 + Robolectric (`DrmConfigAndAuthTest.kt`, `PlaybackEventTrackerAndManagerTest.kt`, `VideoSurfaceContainerTest.kt`).
+  - iOS: XCTest (`ios/PlayerTests/NetworkAuthAndDrmTests.mm`, `ios/PlayerTests/MetadataSubtitlePlaybackTests.mm`).
 * **Key Unit Scenarios**:
   1. **DRM & Network Configuration Guards**: Parse `licenseServerUrl` (and legacy `licenseUrl` fallback), verify HTTPS license URL enforcement without crashing, and ensure DRM configuration resets cleanly when switching back to clear streams (`DrmConfigAndAuthTest.kt`).
   *(Note: Automated 401 token refresh interception tests are `[PLANNED]` for v2.0 alongside the interceptor implementation.)*
   2. **Forward Buffer Limiting**: Feed continuous chunk downloads into the adapter; verify that once buffered time reaches **30.0 seconds** ahead of playhead, downloading throttles to preserve memory.
   3. **Low-Latency Live Drift**: In live streams, verify `configuredTimeOffsetFromLive = 2.0s` maintains playback within 2.0s of the live edge without buffer underruns.
 
-### Tier 3: Native UI Primitives & Control Overlay
+### Tier 3: Native UI Primitives, AOT Layout & Control Overlay
 * **Target Files**:
-  - [CommonButton.m](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Common/CommonButton.m) & [CommonButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/common/CommonButton.kt).
-  - [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) & [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt).
-  - [TopSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TopSection/TopSection.mm), [CenterSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/CenterSection/CenterSection.mm), [BottomSection.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/BottomSection/BottomSection.mm).
-* **Isolation Strategy**: Native UI Test Suites (Espresso on Android, XCUITest on iOS).
+  - [NativeButton.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Controls/NativeButton.mm) & [NativeButton.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/controls/NativeButton.kt) (also backs `MenuOverlayView`).
+  - [ControlLayer.mm](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayer.mm) & modular binders ([ControlLayerState.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ControlLayerState.h), [PlaybackControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/PlaybackControlsBinder.h), [ChromeControlsBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/ChromeControlsBinder.h), [TimelineBinder.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/TimelineBinder.h), [SettingsMenuCoordinator.h](file:///Users/ashokammineni/video-player/new_2/Player/ios/VideoPlayer/Layers/ControlLayer/SettingsMenuCoordinator.h)).
+  - [ControlLayer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/ControlLayer.kt), [VideoSurfaceContainer.kt](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/videoplayer/VideoSurfaceContainer.kt), & modular binders (`com.player.ui.layers.*`), plus [NativeLayoutResult](file:///Users/ashokammineni/video-player/new_2/Player/android/app/src/main/java/com/player/ui/layout/NativeLayoutResult.kt) (`buttonsByAction`, container card/pill styling, `isDynamicTitle`) and test-only `NativeLayoutInflater`.
+* **Isolation Strategy**: Robolectric / JUnit (`ControlLayerAlignmentTest.kt`, `ControlLayerVisibilityTest.kt`) + iOS XCTest (`ControlLayerAlignmentTests.mm`, `ControlLayerVisibilityTests.mm`) + Maestro E2E.
 * **Key Scenarios**:
-  1. **Touch Target Standards**: Measure physical hit targets. Assert $\ge 44 \times 44\text{ pt}$ on iOS (Apple HIG) and $\ge 48 \times 48\text{ dp}$ on Android (Material Design).
-  2. **Smart 5-Second Auto-Hide**:
+  1. **Touch Target Standards**: Measure physical hit targets via `CompositeTouchDelegate` (Android) / `NativeBaseControl` (iOS). Assert $\ge 44 \times 44\text{ pt}$ on iOS (Apple HIG) and $\ge 48 \times 48\text{ dp}$ on Android (Material Design).
+  2. **Smart 5-Second Auto-Hide & Immunities**:
      - Start playback $\to$ wait 5000ms $\to$ assert overlay visibility transitions to `GONE` / alpha `0.0`.
      - Tap screen $\to$ assert overlay appears immediately.
-     - Pause video $\to$ wait 10,000ms $\to$ assert overlay **remains visible** (pause immunity).
-     - Begin drag on scrubber thumb $\to$ wait 10,000ms $\to$ assert overlay **remains visible** (scrub immunity).
-  3. **Dynamic Island & Safe Area**: Mount player on iPhone 15/16 Pro simulator in landscape and portrait; verify `TopSection` never overlaps the camera cutout or Dynamic Island.
+     - Pause video / drag scrubber / open settings menu $\to$ assert overlay **remains visible** (pause, scrub, and menu immunity).
+  3. **Rule 4 & Rule 5 Alignment + Option B Binders**: Verify identical frame alignment between `ControlLayer` and video surface in both safe-area and full-bleed modes (`ControlLayerAlignmentTest.kt`), `"player:toggleMute"` icon flipping, static `"text"` badge invariance vs dynamic `"title"`, `buttonsByAction` $O(1)$ lookup, and `onCustomActionRequested` dispatch (`ControlLayerVisibilityTest.kt`).
 
-### Tier 4: React Native Fabric Integration Layer
-* **Target Files**: [specs/VideoPlayerNativeComponent.ts](file:///Users/ashokammineni/video-player/new_2/Player/specs/VideoPlayerNativeComponent.ts), [src/index.tsx](file:///Users/ashokammineni/video-player/new_2/Player/src/index.tsx).
+### Tier 4: React Native Fabric Integration Layer & AOT Layout Compiler
+* **Target Files**: [specs/VideoPlayerNativeComponent.ts](file:///Users/ashokammineni/video-player/new_2/Player/specs/VideoPlayerNativeComponent.ts), [src/index.tsx](file:///Users/ashokammineni/video-player/new_2/Player/src/index.tsx), [scripts/build-layout.js](file:///Users/ashokammineni/video-player/new_2/Player/scripts/build-layout.js).
 * **Tooling**: Jest + React Test Renderer (`npm test`).
 * **Key Scenarios**:
-  1. **Serialization Contract**: Pass `headers={{ Authorization: 'Bearer test' }}` and `drm={{ type: 'fairplay', ... }}`; verify the props are serialized into JSON strings before crossing the Fabric C++ bridge.
-  2. **Default Config Bundling**: Render with `readFromJson={true}`; verify that theme design tokens from `default-player-config.json` are loaded and merged with 0ms runtime I/O overhead.
-  3. **Event Bubbling**: Mock native event dispatch for `onScriptLoaded`, `onProgress`, and `onError`; assert handler callbacks receive expected typed payloads.
+  1. **Serialization Contract & Defaults**: Pass `headers`, `drm`, `icons` (including `mute`/`unmute`), `enableCustomLayout`, and `onCustomAction` in [VideoPlayer.test.tsx](file:///Users/ashokammineni/video-player/new_2/Player/__tests__/VideoPlayer.test.tsx); verify Fabric prop serialization and default values.
+  2. **AOT Layout Compiler Rules**: Verify partial `"sections"` overrides, `null` section omission, full `"root"` override, container pill/card styles (`backgroundColor`, `cornerRadius`, border), `isDynamicTitle`, `buttonsByAction`, and `controlIdentifier` emission in [buildLayout.test.js](file:///Users/ashokammineni/video-player/new_2/Player/__tests__/buildLayout.test.js).
+  3. **Helper Specs**: Assert aspect-ratio parsing ([parseAspectRatio.test.ts](file:///Users/ashokammineni/video-player/new_2/Player/__tests__/parseAspectRatio.test.ts)) and icon serialization ([serializeIcons.test.ts](file:///Users/ashokammineni/video-player/new_2/Player/__tests__/serializeIcons.test.ts)).
 
 ---
 
@@ -234,33 +233,13 @@ echo "Running tests under ASan..."
 echo "ASan check PASSED: 0 memory leaks, 0 buffer overflows, 0 use-after-free errors."
 ```
 
-### C. Cross-Platform UI Regression & Auto-Hide Test with Maestro
-Save as `.maestro/player-ui-regression.yaml`:
+### C. Cross-Platform UI Regression & Auto-Hide Flows with Maestro
+Active Maestro flow definitions under `.maestro/`:
+- [player-visibility-autohide.yaml](file:///Users/ashokammineni/video-player/new_2/Player/.maestro/player-visibility-autohide.yaml)
+- [player-pause-scrub-immunity.yaml](file:///Users/ashokammineni/video-player/new_2/Player/.maestro/player-pause-scrub-immunity.yaml)
+- [player-menu-overlay.yaml](file:///Users/ashokammineni/video-player/new_2/Player/.maestro/player-menu-overlay.yaml)
 
-```yaml
-appId: com.player
----
-- launchApp
-# Verify video loaded and time label appeared
-- assertVisible: "00:00"
-
-# Verify 5-second auto-hide lifecycle
-- tapOn:
-    point: "50%,50%" # Tap screen to ensure controls are visible
-- assertVisible: "Rewind"
-- assertVisible: "Forward"
-- wait:
-    seconds: 6 # Exceeds 5-second auto-hide timeout
-- assertNotVisible: "Rewind" # Controls must be auto-hidden
-
-# Verify pause immunity (controls stay visible when paused)
-- tapOn:
-    point: "50%,50%" # Bring controls back
-- tapOn: "PlayPause" # Pause video
-- wait:
-    seconds: 8 # Wait well past auto-hide delay
-- assertVisible: "PlayPause" # Must remain visible due to pause immunity
-```
+Executed alongside C++ ASan, Knip, TypeScript, ESLint, Jest, and Android Robolectric via `./scripts/test-all-scenarios.sh` (`npm run test:all`).
 
 ---
 
